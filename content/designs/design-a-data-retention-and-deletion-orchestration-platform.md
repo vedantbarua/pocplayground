@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100B subjects · exabytes of data · billions of deletion actions/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Data Retention and Deletion Orchestration Platform?
 
 A data retention and deletion platform determines how long data may or must be kept, discovers every relevant copy, orchestrates deletion or anonymization, prevents deleted data from reappearing, and records evidence that policy was enforced.
 
 The hard part is that data is duplicated across transactional databases, warehouses, object stores, search indexes, caches, logs, feature stores, backups, exports, and vendors. Identifiers differ by system, legal holds override ordinary expiry, immutable storage cannot delete individual records immediately, and delayed events can recreate a profile after deletion.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Define versioned retention, deletion, anonymization, and legal-hold policies
 - Inventory datasets, fields, identifiers, lineage, owners, regions, and storage behavior
@@ -28,7 +30,7 @@ The hard part is that data is duplicated across transactional databases, warehou
 - Verify completion and produce an auditable receipt
 - Reconcile backups, replicas, exports, and third-party processors
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support one hundred billion subjects and billions of daily actions
 - Complete urgent suppression within seconds and ordinary deletion within policy deadlines
@@ -39,7 +41,18 @@ The hard part is that data is duplicated across transactional databases, warehou
 - Preserve required audit evidence without retaining prohibited content
 - Avoid destructive broad queries caused by ambiguous identity resolution
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the data retention and deletion orchestration platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume a large platform manages exabytes of data across millions of datasets and vendors. A single subject request may fan out into thousands of actions.
 
@@ -84,7 +97,7 @@ For a record, the effective action date is computed from every applicable obliga
 
 The policy specifies which action is acceptable for each store and purpose. Hashing a direct identifier is not automatically anonymization if it remains linkable.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 RetentionPolicy {
@@ -110,7 +123,7 @@ ActionReceipt {
 
 Requests, plans, policies, and receipts are immutable versions. Workflow state is append-only.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -131,6 +144,11 @@ flowchart TB
 ```
 
 The control plane decides what must happen. Connectors execute only narrowly scoped, signed actions in their own systems.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Policy model
 
@@ -426,7 +444,7 @@ Crypto-erasure destroys an encryption key so ciphertext becomes unreadable. It i
 
 Per-subject keys give precise deletion but can create enormous key-management overhead. Per-partition keys are more scalable and align with time-based retention.
 
-The receipt records key version, scope, destruction authority, and attestation—not secret key material.
+The receipt records key version, scope, destruction authority, and attestation-not secret key material.
 
 ## Third-party processors
 
@@ -629,7 +647,7 @@ Suggested objectives include 99.99% intake availability, 99% of verified urgent 
 
 Completion metrics exclude requests with undisclosed coverage gaps. A fast partial deletion is not a complete deletion.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Central orchestration versus source ownership
 
@@ -659,7 +677,7 @@ Finding more copies improves completeness and increases the risk of deleting ano
 4. Expand to regional cells, backup replay, crypto-erasure, reconciliation, and completion receipts.
 5. Mature with policy simulation, continuous coverage discovery, automated drift remediation, and storage-design enforcement.
 
-## Final design
+## Final Design Recap
 
 The platform compiles versioned retention rules, legal holds, identity evidence, catalog coverage, and lineage into an immutable bounded action plan. A durable workflow first suppresses recreation, then executes idempotent connector actions near each data system. Connectors enforce exact scope, report evidence, and verify outcomes rather than merely acknowledging commands.
 

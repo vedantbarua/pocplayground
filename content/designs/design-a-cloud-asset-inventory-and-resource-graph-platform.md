@@ -8,7 +8,9 @@ readTime: 16 min read
 scale: 10B resources · 100M changes/second · millions of cloud accounts
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Cloud Asset Inventory and Resource Graph Platform?
 
 A cloud asset inventory platform answers deceptively simple questions: What resources exist? Who owns them? How are they connected? Which are public, unencrypted, unused, vulnerable, or changing unexpectedly? What did the environment look like before an incident?
 
@@ -16,7 +18,7 @@ Cloud providers expose thousands of resource types through APIs, event streams, 
 
 The system must build a trustworthy, queryable view without claiming stronger freshness or completeness than the evidence supports.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Connect cloud organizations, accounts, subscriptions, projects, and clusters
 - Discover resources through full scans and incremental change feeds
@@ -29,7 +31,7 @@ The system must build a trustworthy, queryable view without claiming stronger fr
 - Notify downstream systems of resource and finding changes
 - Support tenant extensions and private on-premises sources
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Inventory ten billion active resources and one hundred million changes per second
 - Surface stream-backed changes within one minute at p99
@@ -40,7 +42,18 @@ The system must build a trustworthy, queryable view without claiming stronger fr
 - Bound API pressure and respect provider quotas
 - Support region-specific storage, processing, and retention policy
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the cloud asset inventory and resource graph platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume millions of connected accounts, ten billion current resources, hundreds of versions per long-lived resource, and a large relationship graph.
 
@@ -70,7 +83,7 @@ The platform is not the authoritative owner of cloud resources. It stores observ
 
 Current state is a derived best-known view. Every record carries observation time, effective time when known, source, collector identity, permissions, and freshness.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 ResourceObservation {
@@ -98,7 +111,7 @@ Finding {
 
 Provider identity is namespaced by tenant and provider scope. Never assume two textual IDs from different accounts or services refer to the same resource.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -121,6 +134,11 @@ flowchart TB
 ```
 
 The ingestion path preserves raw evidence before normalization. Search, graph, policy, and current-state views are independent projections and can recover from the observation log.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Account onboarding
 
@@ -491,7 +509,7 @@ Suggested objectives include 99.99% query availability, p99 current-state search
 
 Coverage is a primary reliability metric. Fast queries over an incomplete inventory can be more dangerous than a clearly unavailable result.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Events versus scans
 
@@ -521,7 +539,7 @@ A single global graph simplifies enterprise search but concentrates sensitive to
 4. Expand to multi-cloud regional cells, cross-provider relationships, and exposure analysis.
 5. Mature with bitemporal queries, automated coverage verification, blast-radius analysis, and privacy-safe enterprise federation.
 
-## Final design
+## Final Design Recap
 
 The platform combines low-latency provider events with quota-aware periodic reconciliation. Every observation is preserved before versioned normalization, allowing current state, temporal history, search, graph, and policy projections to rebuild independently. Coverage and permission evidence prevent partial visibility from masquerading as deletion or compliance.
 

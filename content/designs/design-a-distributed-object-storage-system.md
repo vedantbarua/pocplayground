@@ -8,13 +8,15 @@ readTime: 17 min read
 scale: 100 EB · 1T objects · 100M requests/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Object Storage System?
 
 A distributed object storage system stores opaque byte sequences under keys inside buckets. It backs media, backups, data lakes, machine learning artifacts, software packages, and application uploads.
 
 Unlike a filesystem, object storage does not provide arbitrary in-place writes or general directory semantics. Objects are written as complete immutable versions, allowing the system to optimize for extreme durability, scale, and cost across commodity disks and many regions.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create and manage buckets
 - Put, get, head, list, copy, and delete objects
@@ -27,7 +29,7 @@ Unlike a filesystem, object storage does not provide arbitrary in-place writes o
 - Enforce retention locks and legal holds
 - Emit object-change notifications
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Store 100 exabytes and one trillion objects
 - Serve 100 million requests per second globally
@@ -41,7 +43,18 @@ Unlike a filesystem, object storage does not provide arbitrary in-place writes o
 
 Durability and availability are different. A request may temporarily fail while every committed byte remains recoverable.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed object storage system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one trillion objects with an average size of 100 megabytes, though the real distribution includes billions of tiny objects and multi-terabyte objects.
 
@@ -56,7 +69,7 @@ Assume one trillion objects with an average size of 100 megabytes, though the re
 
 The average hides two separate scaling problems: tiny objects stress metadata and request handling, while huge objects stress bandwidth, repair time, and placement.
 
-## API design
+## API or System Interface
 
 ```http
 PUT /v1/buckets/media/objects/videos/launch.mp4
@@ -79,7 +92,7 @@ Responses include object version, ETag, checksum, length, modification time, enc
 
 Conditional requests are essential for safe concurrency. `If-None-Match` supports create-only writes; `If-Match` protects read-modify-write workflows from overwriting a newer version.
 
-## Data model
+## Defining the Core Entities
 
 The namespace hierarchy is account, bucket, object key, and immutable object version.
 
@@ -97,7 +110,7 @@ An object version contains:
 
 Object keys are opaque byte strings with naming constraints. Slash characters can power user-interface grouping but do not create real directories.
 
-## High-level architecture
+## High-Level Design
 
 Metadata services coordinate namespace operations. Data nodes store encoded chunks. Gateways stream bytes directly to storage nodes where possible.
 
@@ -120,6 +133,11 @@ flowchart LR
 ```
 
 The metadata commit defines object visibility. Data chunks are written first, then an atomic metadata record makes the complete version readable.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Metadata partitioning
 
@@ -387,7 +405,7 @@ When adding capacity, move fragments gradually from full or overloaded nodes. Co
 
 Draining a node follows the same process but with a deadline. Unexpected loss triggers repair rather than graceful movement.
 
-Balance bytes, request rate, and repair risk—not only disk fullness. A node holding popular small objects may be request-bound while nearly empty.
+Balance bytes, request rate, and repair risk-not only disk fullness. A node holding popular small objects may be request-bound while nearly empty.
 
 Limit concurrent movement by rack and zone so rebalancing does not saturate the same network needed for foreground reads.
 
@@ -428,7 +446,7 @@ Edge caching improves availability and latency but is not the durability source.
 
 After metadata commit, a transactional outbox emits object-created, deleted, restored, or tier-transition events.
 
-Delivery is at least once. Events contain bucket, key, version, operation, sequence, time, and selected metadata—not object contents.
+Delivery is at least once. Events contain bucket, key, version, operation, sequence, time, and selected metadata-not object contents.
 
 Consumers deduplicate by event ID. Notifications can arrive after a client already reads the committed object, so they are not a synchronization barrier.
 
@@ -541,7 +559,7 @@ Synthetic objects in every region continuously test put, conditional overwrite, 
 
 Durability risk is measured by bytes and objects at each remaining redundancy level, not merely by the count of failed disks.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Replication vs erasure coding
 

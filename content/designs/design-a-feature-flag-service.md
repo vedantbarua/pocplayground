@@ -8,13 +8,15 @@ readTime: 14 min read
 scale: 10M evaluations/second · 100K configuration updates/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Feature Flag Service?
 
 A feature flag service separates code deployment from feature release. Applications ask whether a feature is enabled for a particular context, allowing teams to test changes, gradually increase exposure, run experiments, and disable faulty behavior without deploying again.
 
 The obvious implementation is a remote API that returns `true` or `false`. That design makes every application request depend on a central service. At production scale, evaluation must usually happen inside the application process from a locally cached, versioned configuration.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create Boolean, string, number, and structured flags
 - Target users, organizations, regions, devices, or custom attributes
@@ -26,7 +28,7 @@ The obvious implementation is a remote API that returns `true` or `false`. That 
 - Provide a fast emergency kill switch
 - Retire stale flags safely
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support more than ten million evaluations per second
 - Add less than one millisecond to application latency for local evaluation
@@ -38,7 +40,18 @@ The obvious implementation is a remote API that returns `true` or `false`. That 
 
 Flag availability must not become application availability. The serving path remains functional with the last known good configuration.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the feature flag service. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 20,000 projects, one million flags in total, 100,000 configuration changes per day, and thousands of SDK connections per project.
 
@@ -88,7 +101,7 @@ The final argument is the application-owned default. The SDK returns it if the f
 
 Evaluation returns both the value and metadata internally: matched rule, flag version, variation ID, and reason. The simple SDK method exposes only the value; a detailed method supports debugging and experimentation.
 
-## High-level architecture
+## High-Level Design
 
 Separate the control plane, distribution plane, and evaluation plane.
 
@@ -110,7 +123,12 @@ flowchart LR
 
 The control plane validates human intent and stores source configuration. The compiler turns it into compact, immutable artifacts. Regional relays distribute snapshots and deltas. SDKs evaluate locally without a network round trip.
 
-## Data model
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
+
+## Defining the Core Entities
 
 The main hierarchy is organization, project, environment, and flag.
 
@@ -362,7 +380,7 @@ Provide an evaluation debugger where an authorized operator supplies a flag vers
 
 Canary synthetic SDKs in every region continuously publish a test change, measure receipt, evaluate known contexts, and verify rollback.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Local vs remote evaluation
 

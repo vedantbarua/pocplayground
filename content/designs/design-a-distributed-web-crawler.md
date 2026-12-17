@@ -8,11 +8,13 @@ readTime: 13 min read
 scale: 1B pages/month · 2 PB raw content
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Web Crawler?
 
 A web crawler starts from known URLs, downloads their pages, extracts new links, and repeats. At small scale this is a loop. At internet scale it is a distributed scheduling system constrained by remote servers we do not control.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Accept seed URLs and discover new URLs from fetched pages
 - Fetch HTML and selected document types
@@ -21,7 +23,7 @@ A web crawler starts from known URLs, downloads their pages, extracts new links,
 - Refresh important pages at an appropriate frequency
 - Store fetched content and metadata for downstream indexing
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Crawl roughly one billion pages per month
 - Never overwhelm a target host
@@ -31,7 +33,18 @@ A web crawler starts from known URLs, downloads their pages, extracts new links,
 
 Rendering JavaScript, indexing content, and ranking search results are separate systems. The crawler produces clean documents and link metadata for those consumers.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed web crawler. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 One billion pages per month is about **386 pages per second** on average. Crawling is bursty, so provision for ten times that rate. If the average compressed response is 2 MB, the raw monthly transfer and storage footprint approaches 2 PB.
 
@@ -46,7 +59,7 @@ The discovered-URL rate is much higher than the fetch rate. URL normalization an
 
 At 4,000 peak fetches per second and a five-second average network wait, workers need around 20,000 concurrent requests. This is naturally I/O-bound; asynchronous workers can handle many connections without dedicating one thread to each request.
 
-## High-level architecture
+## High-Level Design
 
 The **URL frontier** decides what should be fetched next. Fetch workers lease URLs, apply host policy, download content, and send results to a processing pipeline. Parsers extract links and feed normalized, unseen URLs back into the frontier.
 
@@ -65,6 +78,11 @@ flowchart LR
 ```
 
 The frontier, seen set, content store, and metadata store are durable. Workers are stateless and replaceable. A queue connects each stage so slow parsing or storage does not stop network fetching immediately.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## URL normalization
 
@@ -175,7 +193,7 @@ A Bloom filter in each parser rejects URLs that are probably already known. Bloo
 
 The operation must atomically mean “insert if absent.” A separate read followed by write allows concurrent parsers to enqueue duplicates.
 
-Store discovery metadata—source page, first-seen time, and link depth—alongside the hash when it is useful for prioritization and audit trails.
+Store discovery metadata-source page, first-seen time, and link depth-alongside the hash when it is useful for prioritization and audit trails.
 
 ## Content deduplication
 
@@ -262,7 +280,7 @@ Global pages-per-second is not enough. Monitor:
 
 Maintain a per-URL trace containing normalization decisions, discoveries, frontier transitions, fetch attempts, and storage references. Without it, operators cannot explain why a page was skipped or repeatedly crawled.
 
-## Trade-offs
+## Design Trade-offs
 
 **Centralized vs. partitioned frontier:** one scheduler makes global priority easy but limits throughput and availability. Host-hashed shards scale well while making perfect global ordering impossible.
 

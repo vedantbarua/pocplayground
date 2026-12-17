@@ -8,7 +8,9 @@ readTime: 16 min read
 scale: 100M zones · 50M queries/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Global DNS Service?
 
 The Domain Name System maps human-readable names to records used by applications and networks. A global DNS service lets customers manage zones and serves authoritative answers from locations close to users.
 
@@ -16,7 +18,7 @@ DNS is small in payload but enormous in reach. It uses caching, delegation, UDP,
 
 This design focuses on a managed authoritative DNS platform. Recursive resolver behavior is included where it affects end-to-end semantics, but public recursive resolution can be operated as a separate product.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create and manage hosted zones and record sets
 - Serve authoritative DNS queries over UDP and TCP
@@ -28,7 +30,7 @@ This design focuses on a managed authoritative DNS platform. Recursive resolver 
 - Emit query logs, audit events, and health status
 - Delegate subdomains and support secondary zone transfer
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Host 100 million zones
 - Serve 50 million queries per second globally
@@ -41,7 +43,18 @@ This design focuses on a managed authoritative DNS platform. Recursive resolver 
 
 DNS answers are cached outside the platform. Even instant authoritative updates cannot force every recursive resolver to discard an unexpired old answer.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the global dns service. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 million zones, one billion record sets, and 50 million peak queries per second.
 
@@ -109,7 +122,7 @@ The API normalizes names to absolute canonical form, validates record syntax, ap
 
 Optimistic concurrency prevents two automation systems from silently overwriting each other's zone state.
 
-## High-level architecture
+## High-Level Design
 
 Separate the strongly controlled configuration path from the extremely available query path.
 
@@ -131,6 +144,11 @@ flowchart LR
 ```
 
 Edge servers answer from local memory or optimized on-disk structures. They never query the central zone database on the request path.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Zone storage and partitioning
 
@@ -524,7 +542,7 @@ Synthetic probes from diverse networks query known positive, negative, wildcard,
 
 Compare authoritative query logs with control-plane versions to diagnose whether a stale response came from the edge or an external recursive cache.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Low TTL vs resilience
 

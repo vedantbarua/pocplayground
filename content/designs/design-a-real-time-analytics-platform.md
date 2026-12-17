@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10M events/second · 1M analytical queries/minute
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Real-Time Analytics Platform?
 
 A real-time analytics platform ingests events and makes fresh metrics available within seconds. Product teams use it for operational dashboards, live business metrics, anomaly detection, customer-facing analytics, and rapid experimentation.
 
 The difficult part is combining freshness with correctness. Events arrive late, duplicated, and out of order. Schemas change. A popular dashboard can scan huge datasets repeatedly. Processing failures must be recoverable without silently changing historical results.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Ingest structured events from many producers
 - Validate and evolve schemas safely
@@ -26,7 +28,7 @@ The difficult part is combining freshness with correctness. Events arrive late, 
 - Support dashboards, alerts, exports, and customer-facing analytics
 - Enforce tenant quotas, access policy, and data retention
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Sustain ten million events per second
 - Make ordinary aggregates queryable within five seconds
@@ -39,7 +41,18 @@ The difficult part is combining freshness with correctness. Events arrive late, 
 
 The platform targets near-real-time analytics, not transactional reads. It favors append-only events, asynchronous materialization, and explicit correction over cross-system transactions.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the real-time analytics platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume ten million peak events per second, 500 encoded bytes per event, and a ten-times compression ratio in columnar storage.
 
@@ -106,7 +119,7 @@ The response confirms durable acceptance, not completed aggregation.
 
 Return record-level validation errors with bounded detail. One malformed event should not force a retry of every valid event in a large batch.
 
-## High-level architecture
+## High-Level Design
 
 The write path durably buffers events before independent live-processing, archival, and serving paths.
 
@@ -128,6 +141,11 @@ flowchart LR
 ```
 
 The event log decouples producers from downstream computation. Object storage preserves a replayable source. The serving store contains query-optimized aggregates and recent detail.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Partitioning and ordering
 
@@ -532,7 +550,7 @@ Track:
 
 Synthetic producers emit known event patterns in every region. Automated queries verify windowing, late corrections, rollups, and end-to-end freshness.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Freshness vs completeness
 

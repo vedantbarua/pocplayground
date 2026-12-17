@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100M active workflows · 1M state transitions/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Durable Workflow Orchestration System?
 
 A durable workflow system coordinates business processes that span services and may run for milliseconds, months, or years. Examples include order fulfillment, payment recovery, account onboarding, media processing, infrastructure provisioning, and human approval.
 
 Ordinary application code loses its call stack when a process crashes. A workflow platform preserves logical execution state, resumes after failures, and makes retries and timers explicit. The hard part is ensuring that replay never repeats external side effects while workflow code and infrastructure evolve.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Start, query, signal, cancel, and terminate workflows
 - Execute ordered business logic with branches, loops, and parallel work
@@ -27,7 +29,7 @@ Ordinary application code loses its call stack when a process crashes. A workflo
 - Support safe workflow-code upgrades
 - Enforce tenant quotas, retention, and access policies
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support 100 million active workflows
 - Process one million state transitions per second
@@ -40,7 +42,18 @@ Ordinary application code loses its call stack when a process crashes. A workflo
 
 The platform provides durable orchestration, not exactly-once effects in external systems. Activities must use idempotency or reconciliation when they change outside state.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the durable workflow orchestration system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 million open workflows, 20 events per typical workflow, and a long tail with thousands of events.
 
@@ -78,7 +91,7 @@ Workflow code coordinates; activity code performs external I/O. Calls such as ac
 
 Workflows receive a stable workflow ID and one or more execution IDs. Starting the same workflow ID under a reject-duplicates policy is idempotent.
 
-## API design
+## API or System Interface
 
 ```http
 POST /v1/namespaces/commerce/workflows
@@ -107,7 +120,7 @@ The response confirms that the start event is durably committed. It does not wai
 
 Mutation APIs accept request IDs and return the original result on retry. Query APIs distinguish eventually consistent visibility from strongly consistent workflow state.
 
-## High-level architecture
+## High-Level Design
 
 The service persists workflow histories and schedules tasks. Customer workers execute workflow decisions and activities by polling task queues.
 
@@ -130,6 +143,11 @@ flowchart LR
 The history service is authoritative. Task queues and visibility indexes can be rebuilt from durable workflow state or event streams.
 
 Workers initiate outbound polls, so they can run behind private networks without exposing inbound endpoints.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Event-sourced workflow state
 
@@ -462,11 +480,11 @@ Track:
 - Shard ownership changes and persistence latency
 - Replication lag and recovery-point exposure
 
-Provide a workflow timeline that explains every scheduled command, event, retry, and version marker. Operators need safe actions such as signal, cancel, reset to a prior event, or terminate—with authorization, reason, and audit trail.
+Provide a workflow timeline that explains every scheduled command, event, retry, and version marker. Operators need safe actions such as signal, cancel, reset to a prior event, or terminate-with authorization, reason, and audit trail.
 
 Replay tests run production histories against candidate workflow builds without executing activities. Any command mismatch blocks deployment.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Code-like workflows vs explicit state machines
 

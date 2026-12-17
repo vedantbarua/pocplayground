@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1B contracts · 10M validations/second · millions of producer and consumer teams
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an API Contract and Schema Registry Platform?
 
 An API contract and schema registry stores the interfaces shared by services, clients, data pipelines, and external developers. It governs request and response schemas, events, commands, errors, authentication requirements, compatibility rules, ownership, generated SDKs, and lifecycle status.
 
 The difficult part is change. A field can be optional in syntax and required in practice. Removing an enum value may break a switch statement. Changing an event from nullable to absent can alter semantics. A registry must combine static analysis with real consumer evidence without pretending it can prove every client remains compatible.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Register REST, RPC, event, and data serialization contracts
 - Store immutable versions and content-addressed dependencies
@@ -28,7 +30,7 @@ The difficult part is change. A field can be optional in syntax and required in 
 - Validate payloads at build time and optionally at runtime
 - Search contracts, fields, owners, usage, and dependency relationships
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Store one billion contract versions and serve ten million validations per second
 - Return common schema lookups in under 20 milliseconds at p99
@@ -39,7 +41,18 @@ The difficult part is change. A field can be optional in syntax and required in 
 - Bound parser, reference, and code-generation resource use
 - Preserve regional ownership and private API metadata
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the api contract and schema registry platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume millions of teams, billions of contract versions, large schemas with transitive imports, and a read-heavy workload from builds, gateways, producers, and consumers.
 
@@ -68,7 +81,7 @@ The registry supports different ecosystems without forcing one syntax:
 
 Each parser emits a common intermediate representation while preserving format-specific constructs and original source.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 Contract {
@@ -95,7 +108,7 @@ ConsumerBinding {
 
 Versions are immutable. Tags such as `production`, `stable`, and `latest` are versioned pointers, never mutable schema bodies.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -116,6 +129,11 @@ flowchart TB
 ```
 
 The write path validates and publishes immutable evidence. The read path serves content-addressed contracts and compiled validators from regional caches.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Registration workflow
 
@@ -520,7 +538,7 @@ Suggested objectives include 99.999% published-schema read availability, p99 reg
 
 Compatibility accuracy is measured with curated breaking and non-breaking corpora plus real incidents. A fast analyzer that misses common breaks is not healthy.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Central registry versus repository ownership
 
@@ -550,7 +568,7 @@ Full validation catches errors and consumes CPU. Compile locally, sample low-ris
 4. Expand to multiple formats, gateway and broker policy, regional cells, and access-aware discovery.
 5. Mature with semantic annotations, replay, migration simulation, generated adapters, and continuous compatibility probes.
 
-## Final design
+## Final Design Recap
 
 The platform stores contracts, dependencies, reports, and generated artifacts as immutable content-addressed versions. Sandboxed parsers normalize format-specific sources into a common intermediate representation, while versioned analyzers evaluate directional compatibility and semantic risk. Release channels move tested versions through preview and production without mutating published content.
 

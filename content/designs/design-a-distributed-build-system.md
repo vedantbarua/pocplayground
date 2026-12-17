@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1M build actions/second · 100K concurrent workers
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Build System?
 
 A distributed build system turns source code into tested artifacts by executing a dependency graph across a large worker fleet. It reuses previous results when inputs are identical and runs independent actions in parallel.
 
 The hard part is not distributing shell commands. A cached output is trustworthy only when an action declares every input that can affect it. The platform must make execution hermetic, isolate untrusted builds, schedule heterogeneous resources, and preserve reproducibility without making ordinary developer workflows painful.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Parse build targets into an action dependency graph
 - Execute independent actions in parallel
@@ -27,7 +29,7 @@ The hard part is not distributing shell commands. A cached output is trustworthy
 - Enforce tenant quotas and worker capabilities
 - Retain signed build provenance and artifacts
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Schedule one million actions per second
 - Support 100,000 concurrent workers
@@ -40,7 +42,18 @@ The hard part is not distributing shell commands. A cached output is trustworthy
 
 The build system can guarantee that an action ran with declared inputs. It cannot make a compiler deterministic or a test non-flaky unless those tools follow the contract.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed build system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 500,000 builds per day, 10,000 actions per large build, and one million peak action scheduling decisions per second.
 
@@ -102,7 +115,7 @@ Do not include irrelevant workspace paths, timestamps, or random ordering. Do in
 
 The digest is both a cache key and a deduplication identity, not an authorization credential.
 
-## High-level architecture
+## High-Level Design
 
 Clients upload missing content, query the action cache, and submit cache misses to distributed schedulers.
 
@@ -123,6 +136,11 @@ flowchart LR
 ```
 
 The content store contains immutable bytes. The action cache maps action digests to verified result manifests. Scheduler state is durable enough to recover running builds but is not the source of artifact truth.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Content-addressed storage
 
@@ -179,7 +197,7 @@ Clients first check a local disk cache for low latency, then the shared remote c
 
 Local caches store recent outputs and downloaded blobs with size-aware eviction. Remote caches improve reuse across developers and continuous-integration jobs.
 
-Use repository, trust-domain, and policy scope in authorization—not necessarily in the content digest. Identical public toolchains may share physical blobs while access checks prevent cross-tenant discovery or result reuse.
+Use repository, trust-domain, and policy scope in authorization-not necessarily in the content digest. Identical public toolchains may share physical blobs while access checks prevent cross-tenant discovery or result reuse.
 
 Cache writes can be asynchronous for interactive builds only when losing the upload does not affect correctness. Continuous-integration release builds may require durable cache and artifact publication before success.
 
@@ -533,7 +551,7 @@ The build UI should show the critical path and explain every cache miss: changed
 
 Synthetic builds continuously test execution, isolation, caching, cancellation, worker failure, and cross-region recovery.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Fine-grained vs coarse actions
 

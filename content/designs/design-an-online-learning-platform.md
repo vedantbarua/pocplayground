@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 500M learners · 10M courses · 100M concurrent video sessions
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an Online Learning Platform?
 
 An online learning platform lets instructors publish structured courses and lets learners enroll, consume content, complete assessments, receive feedback, and earn credentials. It supports self-paced learning, scheduled cohorts, live instruction, enterprise training, and limited offline access.
 
 The difficult part is preserving academic state while content evolves. A learner may start version 4 of a course while an instructor publishes version 5, quiz grading must be reproducible, live events can create huge synchronized traffic spikes, and completion must not be inferred from unreliable video-player signals alone.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Author courses with sections, lessons, video, text, files, and activities
 - Review, version, publish, archive, and localize content
@@ -29,7 +31,7 @@ The difficult part is preserving academic state while content evolves. A learner
 - Issue verifiable certificates and revoke them when required
 - Expose learner, course, and organization analytics
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support 500 million learners and ten million courses
 - Serve 100 million concurrent video sessions at peak
@@ -40,7 +42,18 @@ The difficult part is preserving academic state while content evolves. A learner
 - Protect high-stakes assessments from common abuse
 - Respect regional data residency, retention, and accessibility policy
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the online learning platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 500 million learners, ten million courses, 100 lessons per course, and an average of one hundred progress events per active learner per day.
 
@@ -55,7 +68,7 @@ Assume 500 million learners, ten million courses, 100 lessons per course, and an
 
 Video delivery dominates bandwidth, while assessments and credentials require the strongest integrity and auditability.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 CourseVersion {
@@ -81,7 +94,7 @@ Attempt {
 
 An enrollment pins a published course version or an explicit upgrade policy. This prevents an instructor edit from changing requirements halfway through a learner's course without a recorded migration.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -104,6 +117,11 @@ flowchart LR
 ```
 
 Course content and media are read-heavy and cacheable. Enrollment, attempts, grades, and credentials are transactional records.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Course authoring
 
@@ -362,7 +380,7 @@ flowchart LR
 
 Use read-only base images, no default external network, randomized secrets, output limits, and aggressive cleanup. Treat compilers and runtimes as hostile-input parsers.
 
-Cache results only by submission hash, environment version, test version, and policy—never by source alone.
+Cache results only by submission hash, environment version, test version, and policy-never by source alone.
 
 ## Human grading
 
@@ -568,7 +586,7 @@ Track:
 
 Useful SLOs include 99.99% enrolled-course access, 99.9% video start under two seconds on supported networks, and zero assessment attempts graded against a different version than the one delivered.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -591,8 +609,8 @@ Useful SLOs include 99.99% enrolled-course access, 99.9% video start under two s
 
 Start with immutable course and assessment versions. Without them, every content edit risks changing what learners were expected to know and how completed work should be judged.
 
-## Final design
+## Final Design Recap
 
 Publish courses as immutable manifests that reference versioned lessons, media, assessments, and grading policies. Pin each enrollment and attempt to explicit versions, distribute video through adaptive CDN delivery, and record learning progress as idempotent events projected into current state. Freeze question selection, timing, accommodations, answers, and rubric versions for every assessment attempt, then grade through deterministic or leased human workflows. Evaluate completion from versioned evidence and issue signed, revocable credentials.
 
-The central principle is reproducibility. A learner, instructor, or auditor should be able to determine exactly which content was assigned, what the learner submitted, which policy graded it, and why a credential was issued—even after the course has evolved.
+The central principle is reproducibility. A learner, instructor, or auditor should be able to determine exactly which content was assigned, what the learner submitted, which policy graded it, and why a credential was issued-even after the course has evolved.

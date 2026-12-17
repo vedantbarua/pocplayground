@@ -8,11 +8,13 @@ readTime: 14 min read
 scale: 500M users · 10B feed requests/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Social News Feed?
 
 A social news feed presents posts from followed accounts and recommended sources in a personalized order. The system must transform a large, constantly changing graph into a small ranked page within milliseconds while enforcing privacy and content policy at read time.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create text, image, link, and video posts
 - Follow and unfollow accounts
@@ -22,7 +24,7 @@ A social news feed presents posts from followed accounts and recommended sources
 - Support both fresh following content and recommendations
 - Record impressions and engagement for ranking feedback
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Serve feed pages in under 300 milliseconds at the 99th percentile
 - Make new ordinary posts visible to followers within seconds
@@ -33,7 +35,18 @@ A social news feed presents posts from followed accounts and recommended sources
 
 Post creation and relationship changes require strong durability. Feed ordering may be eventually consistent and personalized differently across requests.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the social news feed. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 500 million daily users, 20 feed requests per user per day, and 100 million new posts per day.
 
@@ -74,7 +87,7 @@ The cursor can encode a feed-session ID, last ranking score, tie-breaker post ID
 
 Offset pagination is unstable when new posts enter the feed: items shift between pages, creating duplicates or omissions. A session-aware cursor preserves a consistent candidate snapshot for a bounded browsing window.
 
-## High-level architecture
+## High-Level Design
 
 The write path stores posts and asynchronously distributes candidate references. The read path retrieves candidates, applies current eligibility rules, ranks them, hydrates content, and assembles a page.
 
@@ -95,6 +108,11 @@ flowchart LR
 ```
 
 The post store is the source of truth. Candidate timelines contain references, not complete copies of mutable posts. This keeps fan-out records small and lets deletion or policy changes take effect during hydration.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Post write path
 
@@ -122,7 +140,7 @@ Edits update the canonical post and publish a new version event. Feed candidates
 
 ## Social graph storage
 
-The graph needs both outgoing edges—accounts a user follows—and incoming edges—followers of an author. Fan-out reads incoming edges; candidate pull and profile pages read outgoing edges.
+The graph needs both outgoing edges-accounts a user follows-and incoming edges-followers of an author. Fan-out reads incoming edges; candidate pull and profile pages read outgoing edges.
 
 Partition adjacency lists by owner ID and paginate them by stable edge ID. Large accounts span many buckets. Relationship records include state, creation time, and privacy metadata.
 
@@ -252,7 +270,7 @@ Celebrity recent-post lists and trending candidate pools cache well. Apply expir
 
 Fan-out is asynchronous, so a newly accepted post may not immediately appear in every follower timeline. For the author and very close relationships, the read path can merge a small recent-post lookup to provide read-after-write behavior.
 
-Monitor fan-out lag by author class and destination shard. When queues fall behind, preserve high-priority or active-follower deliveries and let dormant-user timelines catch up later—or regenerate them on demand.
+Monitor fan-out lag by author class and destination shard. When queues fall behind, preserve high-priority or active-follower deliveries and let dormant-user timelines catch up later-or regenerate them on demand.
 
 Do not insert a delayed old post at the absolute top without regard to event time. The ranker uses creation time and relevance, not fan-out completion time.
 
@@ -333,7 +351,7 @@ Product quality requires controlled measurement:
 
 Log enough ranking context to reproduce why a post was eligible and scored, while minimizing retention of sensitive user features. Model changes require offline evaluation, canarying, and online experiments with guardrail metrics.
 
-## Trade-offs
+## Design Trade-offs
 
 **Fan-out on write vs. read:** write fan-out makes reads fast but amplifies celebrity posts. Read fan-out avoids copies but increases feed latency. A hybrid follows the graph’s skew.
 

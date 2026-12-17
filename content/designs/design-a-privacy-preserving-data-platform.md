@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100B records/day · 10K data stores · 1B data subjects
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Privacy-Preserving Data Platform?
 
 A privacy-preserving data platform lets product teams use data while consistently enforcing how that data may be collected, processed, shared, retained, and deleted. It provides common controls across transactional databases, event streams, object storage, analytics warehouses, search indexes, caches, and machine learning systems.
 
 The difficult part is not encrypting one database. The same person's data can be copied into hundreds of derived datasets, encoded under several identifiers, embedded in model features, and retained in backups. Privacy therefore requires end-to-end metadata, enforceable policy, reliable identity resolution, and evidence that controls actually ran.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Register data assets, owners, schemas, regions, and processing purposes
 - Discover and classify sensitive fields automatically
@@ -27,7 +29,7 @@ The difficult part is not encrypting one database. The same person's data can be
 - Provide privacy-safe analytics and data sharing
 - Produce immutable evidence for audits and investigations
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Process 100 billion new records per day across 10,000 stores
 - Represent one billion data subjects and multiple identifiers per subject
@@ -40,7 +42,18 @@ The difficult part is not encrypting one database. The same person's data can be
 
 This platform implements organizational policy. Legal teams define applicable obligations, while product and data owners remain accountable for why processing occurs.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the privacy-preserving data platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 billion events arrive daily, 100 petabytes of governed data are stored, and each record contains ten classified fields on average.
 
@@ -73,7 +86,7 @@ Decision    { policyVersion, inputsHash, result, reasonCodes, timestamp }
 
 Published policies and classifications are immutable versions. Corrections create a new version so historical decisions can be reconstructed.
 
-## High-level architecture
+## High-Level Design
 
 The control plane manages metadata and policy. Enforcement points remain close to applications and data systems.
 
@@ -98,6 +111,11 @@ flowchart LR
 ```
 
 The control plane can be temporarily unavailable without stopping already configured enforcement. Agents use last-known-good, signed policy bundles with explicit expiry times.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Data lifecycle
 
@@ -226,7 +244,7 @@ flowchart LR
   Monitor -->|Regression| Rollback[Last Known Good]
 ```
 
-Compile common rules into indexed decision trees so an online check does not scan every policy. Cache results by policy version, principal, action, resource class, purpose, and coarse context—never omit a dimension that can change the decision.
+Compile common rules into indexed decision trees so an online check does not scan every policy. Cache results by policy version, principal, action, resource class, purpose, and coarse context-never omit a dimension that can change the decision.
 
 Run proposed policies against sampled historical requests in shadow mode. Report new allows, new denies, latency, and affected owners before activation.
 
@@ -247,7 +265,7 @@ flowchart LR
 
 Store lineage as a temporal graph. Each edge records code version, execution window, field mapping, and transformation type. When classification or consent changes, traverse the graph to find impacted descendants.
 
-Lineage is often incomplete. Display coverage and freshness, and treat missing edges as risk—not proof that no copy exists.
+Lineage is often incomplete. Display coverage and freshness, and treat missing edges as risk-not proof that no copy exists.
 
 ## Rights request workflow
 
@@ -420,7 +438,7 @@ Track outcomes rather than only service uptime:
 
 Useful SLOs include 99.99% policy-check availability, 99.9% consent propagation within 30 seconds, and 99.9% of ordinary requests completed before their internal deadline.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -444,7 +462,7 @@ Useful SLOs include 99.99% policy-check availability, 99.9% consent propagation 
 
 Start with accurate ownership and a few enforceable policies. A catalog containing thousands of unenforced labels creates confidence without protection.
 
-## Final design
+## Final Design Recap
 
 Use a centralized privacy control plane for versioned metadata, policies, consent definitions, and workflows, paired with distributed regional enforcement points. Discover and classify sensitive fields continuously, isolate identities behind scoped tokens, and propagate constraints through a temporal lineage graph. Coordinate rights requests as durable, idempotent workflows across every derived copy, with tombstones and restore-time suppression preventing resurrection. Enforce retention near storage, provide governed analytics interfaces, and preserve tamper-evident evidence for every important decision.
 

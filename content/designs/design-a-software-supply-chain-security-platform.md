@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100M builds/day · 10B artifacts · millions of repositories and workloads
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Software Supply Chain Security Platform?
 
 A software supply chain security platform determines whether software can be trusted from source commit through build, packaging, distribution, and deployment. It protects against compromised dependencies, tampered artifacts, stolen signing credentials, malicious build workers, vulnerable components, and unauthorized releases.
 
 The platform cannot make software safe merely by scanning it. It must preserve an evidence chain: who requested the build, which source and dependencies were used, where the build ran, what it produced, which checks passed, who approved release, and exactly what reached production.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Establish workload identity for source systems, build workers, registries, and deployment agents
 - Resolve source and dependencies to immutable digests
@@ -27,7 +29,7 @@ The platform cannot make software safe merely by scanning it. It must preserve a
 - Quarantine, revoke, and replace affected artifacts
 - Trace a vulnerability or compromise to every dependent build and workload
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support one hundred million builds per day and billions of artifacts
 - Keep common admission decisions under 100 milliseconds at p99
@@ -38,7 +40,18 @@ The platform cannot make software safe merely by scanning it. It must preserve a
 - Minimize trust in individual CI providers and build workers
 - Support disconnected and restricted deployment environments
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the software supply chain security platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 At one hundred million builds per day, the average rate is roughly 1,160 builds per second, with large bursts after repository events and scheduled dependency updates. A build can produce many packages, images, manifests, attestations, and scan results.
 
@@ -67,7 +80,7 @@ Key principles:
 - Separate artifact creation, promotion approval, and production admission
 - Make revocation and evidence freshness part of verification
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 Artifact {
@@ -93,7 +106,7 @@ PolicyDecision {
 
 Artifacts and attestations are immutable. Tags, channels, and environments are mutable references whose history is recorded as append-only events.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -119,6 +132,11 @@ flowchart TB
 ```
 
 The evidence plane records what happened. The policy plane decides whether that evidence satisfies a particular environment's requirements. Keeping them separate allows policies to evolve without rewriting history.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Source identity and immutable inputs
 
@@ -451,7 +469,7 @@ Track platform health and trust coverage:
 
 Suggested objectives include p99 admission below 100 milliseconds, 99.99% admission availability, 99.9% of release evidence logged within one minute, critical revocations visible to connected admission points within five minutes, and zero production releases that bypass required evidence without an audited exception.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Central signing versus keyless identity
 
@@ -481,7 +499,7 @@ A central graph simplifies incident response but may expose sensitive repository
 4. Build the dependency and runtime graph with vulnerability-triggered rescans and revocation.
 5. Expand to independent reproducible builds, regional trust cells, witness infrastructure, and automated remediation verification.
 
-## Final design
+## Final Design Recap
 
 The platform establishes trust through an immutable evidence chain rather than through mutable tags or network location. Ephemeral builders resolve inputs to digests, produce content-addressed artifacts, and issue signed provenance and SBOM attestations using short-lived workload identity. Scanners add versioned findings, and a transparency log makes release evidence publicly or organizationally auditable.
 

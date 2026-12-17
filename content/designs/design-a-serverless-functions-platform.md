@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10M functions · 20M invocations/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Serverless Functions Platform?
 
 A serverless functions platform runs user code in response to HTTP requests, messages, schedules, and storage events. Customers deploy code without managing servers; the platform allocates isolated compute, scales it with demand, and charges for execution.
 
 The main challenge is combining a developer-friendly deployment model with secure multi-tenant execution and low startup latency. Traffic is bursty, most functions are idle, and untrusted code must never escape its sandbox or exhaust shared infrastructure.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create, version, deploy, invoke, and roll back functions
 - Build source code into immutable runnable artifacts
@@ -26,7 +28,7 @@ The main challenge is combining a developer-friendly deployment model with secur
 - Retry asynchronous failures and support dead-letter destinations
 - Meter requests, duration, memory, and outbound resources
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support ten million functions and 20 million invocations per second
 - Start warm invocations within tens of milliseconds
@@ -39,7 +41,18 @@ The main challenge is combining a developer-friendly deployment model with secur
 
 The platform provides at-least-once execution for asynchronous events. Exactly-once business effects require idempotency in the function or downstream service.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the serverless functions platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume ten million deployed functions, one billion versions, and 20 million peak invocations per second across regions.
 
@@ -71,7 +84,7 @@ Published versions are immutable. An alias such as `production` maps to one or m
 
 The control plane stores desired configuration. Regional data planes receive compact signed deployment snapshots and continue invoking existing versions if the control plane is unavailable.
 
-## API design
+## API or System Interface
 
 Deployment creates a new immutable version:
 
@@ -102,7 +115,7 @@ Content-Type: application/json
 
 Responses identify the invocation, executed version, status, and payload. Platform errors are distinguished from user-code errors so callers can make safe retry decisions.
 
-## High-level architecture
+## High-Level Design
 
 Separate the global control plane from regional invocation data planes.
 
@@ -124,6 +137,11 @@ flowchart LR
 ```
 
 Control-plane changes are relatively rare and strongly controlled. The data plane is optimized for high-volume local decisions without synchronous dependencies on global services.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Build pipeline
 
@@ -487,7 +505,7 @@ Synthetic functions in every region test HTTP invocation, event triggers, identi
 
 Operational tools provide safe actions such as pause trigger, set concurrency, drain worker, roll back alias, or replay a dead-letter event. Every action is authenticated and audited.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Isolation vs startup speed
 

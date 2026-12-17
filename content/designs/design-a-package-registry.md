@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1B package versions · 10M downloads/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Package Registry?
 
 A package registry stores versioned software artifacts and metadata so developers and build systems can publish, discover, resolve, and download dependencies. It may serve public open-source packages, private organizational packages, container layers, language modules, or operating-system bundles.
 
 The difficult part is maintaining a trustworthy global namespace. A published version may be downloaded for years. Mutable artifacts, compromised publishers, ambiguous dependency rules, or a malicious package can affect millions of builds.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create organizations, namespaces, and packages
 - Publish immutable package versions
@@ -28,7 +30,7 @@ The difficult part is maintaining a trustworthy global namespace. A published ve
 - Mirror upstream registries and replicate globally
 - Emit download, publication, security, and audit events
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Store one billion package versions
 - Serve ten million downloads per second
@@ -41,7 +43,18 @@ The difficult part is maintaining a trustworthy global namespace. A published ve
 
 Published package bytes are immutable. Corrections require a new version; removal is an exceptional policy operation with explicit consequences.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the package registry. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one billion versions, a median archive size of five megabytes, a heavy tail of multi-gigabyte artifacts, and ten million peak downloads per second.
 
@@ -86,7 +99,7 @@ Mutable tags such as `latest` point to immutable versions. Clients should pin a 
 
 The registry never lets a publisher reuse a deleted version number with different bytes.
 
-## API design
+## API or System Interface
 
 Publishing uses a two-phase upload and commit.
 
@@ -115,7 +128,7 @@ GET /v1/packages/@acme/checkout/versions/4.2.0/artifact
 
 Responses include strong checksums and immutable cache headers.
 
-## High-level architecture
+## High-Level Design
 
 The control plane manages namespaces and publication. The data plane serves immutable blobs through regional caches and a CDN.
 
@@ -136,6 +149,11 @@ flowchart LR
 ```
 
 Blob serving remains available from immutable caches even if publication and administrative APIs are unavailable.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Namespace ownership
 
@@ -305,7 +323,7 @@ Use short-lived identity-based signing where a trusted CI workload receives a ce
 
 Store signatures separately from immutable package bytes so additional attestations can be added without changing the artifact digest.
 
-Clients enforce trust policy by organization, package, environment, and provenance—not merely “some signature exists.”
+Clients enforce trust policy by organization, package, environment, and provenance-not merely “some signature exists.”
 
 ## Build provenance
 
@@ -565,7 +583,7 @@ Synthetic packages continuously test publication, resolution, download, signatur
 
 Provide a resolution explanation showing selected versions, rejected candidates, policy decisions, and registry sources without exposing private package names across tenants.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Immutable versions vs easy correction
 

@@ -8,13 +8,15 @@ readTime: 15 min read
 scale: 5M usage events/second · 100K invoices/hour
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an API Metering and Billing System?
 
 An API metering and billing system measures how customers consume a product and converts that usage into limits, reports, and charges. Examples include API requests, compute seconds, stored gigabytes, tokens processed, active seats, or messages delivered.
 
 The hard part is preserving financial correctness while accepting a massive, imperfect event stream. Events can arrive late, duplicated, out of order, or with corrected attributes. Pricing may include tiers, commitments, credits, and contract-specific rules. Customers expect near-real-time usage dashboards, but invoices must be reproducible and exact.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Define meters and their aggregation behavior
 - Accept usage events from trusted product services
@@ -27,7 +29,7 @@ The hard part is preserving financial correctness while accepting a massive, imp
 - Handle corrections and late-arriving usage
 - Reconcile source events, aggregates, and financial totals
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Sustain five million usage events per second
 - Never silently lose accepted billable usage
@@ -40,7 +42,18 @@ The hard part is preserving financial correctness while accepting a massive, imp
 
 The system does not promise network-level exactly-once delivery. It provides effectively-once billing effects through stable event identities, immutable records, idempotent aggregation, and reconciliation.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the api metering and billing system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one billion active resources, five million peak usage events per second, and one million customers billed monthly.
 
@@ -110,7 +123,7 @@ The service authenticates the producer, derives its tenant scope, validates the 
 
 Never trust a client-supplied customer or price. Only authorized product services emit billable usage, and the server resolves the applicable account and contract.
 
-## High-level architecture
+## High-Level Design
 
 The system separates durable collection, fast usage views, financial rating, and invoice finalization.
 
@@ -132,6 +145,11 @@ flowchart LR
 ```
 
 Real-time aggregates optimize freshness and quota decisions. Batch aggregates from immutable events become the authoritative input to financial rating. Comparing the two paths detects drift.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Event identity and deduplication
 
@@ -424,7 +442,7 @@ Synthetic customers emit known quantities through every region. The system verif
 
 Operational dashboards distinguish data freshness from financial correctness. A green API latency chart does not mean billing is healthy if reconciliation is behind.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Real-time estimates vs finalized truth
 

@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10B line items/month · 100K accounts · $10B governed spend
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Cloud Cost Management Platform?
 
 A cloud cost management platform gives engineering, finance, and business teams a consistent view of infrastructure spend. It ingests billing and usage data from many providers, normalizes incompatible pricing models, attributes costs to owners and products, detects unexpected changes, forecasts future spend, and recommends optimizations.
 
 The difficult part is not summing invoices. Provider data arrives late and can be restated, discounts apply at several scopes, shared infrastructure has no obvious owner, and business mappings change over time. A trustworthy platform must make every number reproducible from source records and explicit allocation rules.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Connect cloud, SaaS, data-center, and contract billing sources
 - Ingest detailed cost and usage records incrementally
@@ -28,7 +30,7 @@ The difficult part is not summing invoices. Provider data arrives late and can b
 - Recommend rightsizing, scheduling, and waste removal
 - Preserve adjustments, rule changes, and approvals for audit
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Process ten billion line items per month
 - Support 100,000 linked billing accounts
@@ -39,7 +41,18 @@ The difficult part is not summing invoices. Provider data arrives late and can b
 - Separate estimated, invoiced, amortized, and cash views clearly
 - Never perform destructive optimization without explicit approval
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the cloud cost management platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume ten billion monthly line items, 100 bytes of compressed normalized data per record, and several materialized dimensions per record.
 
@@ -84,7 +97,7 @@ Keep several cost concepts distinct:
 
 Never overwrite an earlier source version. A provider correction creates a new version and a compensating delta.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -106,6 +119,11 @@ flowchart LR
 ```
 
 Raw exports are the replay boundary. If normalization or allocation logic changes, rebuild downstream tables without asking providers for old data again.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Ingestion
 
@@ -387,7 +405,7 @@ Track operational and financial correctness:
 
 Define data quality SLOs such as 99% of enabled accounts refreshed within two hours and closed invoice periods reconciled within a documented tolerance.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -411,8 +429,8 @@ Define data quality SLOs such as 99% of enabled accounts refreshed within two ho
 
 Trust is the first feature. A slower report that reconciles with the invoice is more valuable than a real-time dashboard whose numbers cannot be explained.
 
-## Final design
+## Final Design Recap
 
 Use provider-specific, idempotent connectors to write immutable raw exports, then normalize them into a versioned canonical cost lake. Allocate direct and shared costs through temporal ownership and explicit rule versions, reconcile detailed records against invoices, and serve interactive reports from precomputed OLAP aggregates. Evaluate budgets against actual and forecast spend, rank anomalies by financial impact, and model commitments under multiple demand scenarios. Keep optimization read-only by default and execute only approved, reversible actions with post-change verification.
 
-The central principle is explainability. Every dollar in a dashboard should trace back through an allocation, normalization, source record, and provider invoice—and every correction should produce a new auditable version rather than silently rewriting history.
+The central principle is explainability. Every dollar in a dashboard should trace back through an allocation, normalization, source record, and provider invoice-and every correction should produce a new auditable version rather than silently rewriting history.

@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1B envelopes/year · 10B documents · 100M concurrent signers
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an Electronic Signature Platform?
 
 An electronic signature platform lets senders upload documents, place fields, define recipients and signing order, collect intent and signatures, and produce verifiable completed agreements. It must preserve exactly what each recipient saw and did throughout the workflow.
 
 The difficult part is evidence. Documents cannot change after sending, recipient authentication varies by risk, links are forwarded, concurrent actions race, and a completed package may need verification years after the signing service or cryptographic keys have changed.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Upload and normalize common document formats
 - Create reusable templates and field definitions
@@ -29,7 +31,7 @@ The difficult part is evidence. Documents cannot change after sending, recipient
 - Verify document integrity independently
 - Search, export, retain, and delete agreements under policy
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Process one billion envelopes per year
 - Store ten billion source and completed documents
@@ -42,7 +44,18 @@ The difficult part is evidence. Documents cannot change after sending, recipient
 
 The platform provides technical evidence. Legal enforceability depends on jurisdiction, agreement type, identity policy, consent, and organizational process.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the electronic signature platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one billion annual envelopes, three documents and five recipients per envelope, and ten megabytes of original plus derived assets per envelope.
 
@@ -57,7 +70,7 @@ Assume one billion annual envelopes, three documents and five recipients per env
 
 Object storage dominates capacity. Workflow state is smaller but requires stronger transactional guarantees.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 Envelope {
@@ -105,7 +118,7 @@ stateDiagram-v2
 
 Sending freezes the document manifest, fields, recipient workflow, and evidence policy. Material changes require voiding or correcting through a new envelope version with explicit links to the prior one.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -127,6 +140,11 @@ flowchart LR
 ```
 
 Document bytes live in immutable object storage. The workflow store contains envelope state, routing, fields, and references. Search and analytics are derived from committed envelope events.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Document ingestion
 
@@ -542,7 +560,7 @@ Track:
 
 Useful SLOs include 99.99% envelope mutation availability, 99.9% recipient completions durably recorded within two seconds, and every completed package passing automated integrity verification before release.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -565,7 +583,7 @@ Useful SLOs include 99.99% envelope mutation availability, 99.9% recipient compl
 
 Start with immutable document manifests and idempotent recipient completion. Rich templates cannot compensate for uncertainty about which bytes a person actually approved.
 
-## Final design
+## Final Design Recap
 
 Normalize uploaded files into immutable canonical page renditions, hash every artifact, and freeze an envelope manifest when the sender commits. Execute recipients through a versioned routing graph, authenticate each recipient according to policy, and bind every signing session to the recipient task and manifest hash. Atomically freeze field values and intent evidence on completion, append actions to a hash-chained audit ledger, and seal completed documents, certificate, and proofs into a retention-locked package with hardware-backed signatures.
 

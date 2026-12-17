@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 2B users · 100B events · 10M mutations/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Global Calendar and Scheduling Platform?
 
 A calendar and scheduling platform stores personal, team, and resource calendars. It lets organizers create meetings, invite participants, find available time, reserve rooms, apply recurring schedules, send reminders, and synchronize with external providers.
 
 The difficult part is time. Recurring rules interact with daylight-saving changes, participants live in different zones, invitation responses arrive concurrently, and shared resources must not be double-booked. A calendar must preserve the organizer's intent even when time-zone rules change years later.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create, update, move, and delete calendar events
 - Invite internal and external participants
@@ -29,7 +31,7 @@ The difficult part is time. Recurring rules interact with daylight-saving change
 - Synchronize with external calendar providers
 - Support offline edits and incremental client synchronization
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support two billion users and 100 billion stored events
 - Process ten million mutations per second globally
@@ -40,7 +42,18 @@ The difficult part is time. Recurring rules interact with daylight-saving change
 - Remain available during regional and downstream notification failures
 - Make recurrence and time-zone behavior reproducible
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the global calendar and scheduling platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume two billion users, five calendars per user, 50 retained events per calendar per year, and significant fan-out from group meetings.
 
@@ -55,7 +68,7 @@ Assume two billion users, five calendars per user, 50 retained events per calend
 
 Recurring events should not be expanded indefinitely. Store compact recurrence definitions and materialize bounded windows on demand or asynchronously.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 Calendar {
@@ -94,7 +107,7 @@ Never represent an all-day event as midnight UTC. It can appear on the wrong dat
 
 For zoned events, store the local fields, zone identifier, resolved UTC instant, and time-zone database version. The local intent is needed if zone rules are later revised.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -114,6 +127,11 @@ flowchart LR
 ```
 
 The transactional store is authoritative. Views, free/busy indexes, reminders, notifications, and external synchronization are derived asynchronously from committed changes.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Partitioning
 
@@ -482,7 +500,7 @@ Track:
 
 Useful SLOs include 99.99% event mutation availability, 99.9% of internal invitations visible within five seconds, and 99.99% of due reminders placed into the notification outbox before their target time.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -505,7 +523,7 @@ Useful SLOs include 99.99% event mutation availability, 99.9% of internal invita
 
 Start by defining time semantics precisely. Incorrect daylight-saving or all-day behavior is a data-model defect, not a display bug.
 
-## Final design
+## Final Design Recap
 
 Partition authoritative calendars by tenant and calendar ID, storing compact event series, stable occurrence exceptions, attendee state, and preserved time-zone intent. Commit organizer events and invitation outboxes atomically, then fan out versioned projections to attendee regions. Expand recurrence only within bounded windows, maintain derived free/busy and near-term occurrence indexes, and serialize exclusive resource reservations through strongly consistent interval shards. Drive reminders, notifications, search, analytics, and external sync from durable change logs with stable idempotency keys.
 

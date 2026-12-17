@@ -8,7 +8,9 @@ readTime: 16 min read
 scale: 10B users · 100B device sessions · 1T presence reads/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Global Presence and Online Status Platform?
 
 A presence platform answers questions such as: Is this user online? Which device classes are active? When were they last seen? Are they available for a call? The data appears simple, but it is highly dynamic, privacy-sensitive, and consumed by products with very different freshness needs.
 
@@ -16,7 +18,7 @@ A user may have several devices, browser tabs, and network connections. Connecti
 
 The platform must treat presence as an ephemeral, approximate signal rather than a durable source of truth.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Track device sessions as online, idle, background, or disconnected
 - Aggregate many device sessions into one user-level status
@@ -29,7 +31,7 @@ The platform must treat presence as an ephemeral, approximate signal rather than
 - Preserve useful regional behavior during partitions
 - Provide reason and freshness metadata for internal debugging
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Local presence lookup below 5 milliseconds at p99
 - Typical online and offline propagation below 5 seconds
@@ -38,6 +40,17 @@ The platform must treat presence as an ephemeral, approximate signal rather than
 - Bounded storage for ephemeral state
 - Protection against celebrities, large channels, and reconnect storms
 - Privacy rules enforced before data enters broad fan-out tiers
+
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the global presence and online status platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
 
 ## Semantics
 
@@ -66,7 +79,7 @@ The platform provides:
 
 It does not guarantee that an online user will respond, that offline means unreachable, or that every observer sees a transition at the same instant.
 
-## Capacity estimation
+## Back-of-the-Envelope Estimation
 
 Assume:
 
@@ -81,7 +94,7 @@ Assume:
 
 The raw current state is manageable compared with the update and fan-out volume. If an active session record averages 200 bytes, 5 billion sessions require about 1 TB before indexes and replication. The dominant problem is distributing a popular user's change efficiently.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -101,7 +114,12 @@ flowchart LR
 
 Clients maintain device-session leases with a nearby gateway. Session shards authoritatively own lease state. A stream processor aggregates sessions and policy into user-level states. Regional caches serve reads, while a separate fan-out system distributes changes to connected subscribers.
 
-## Core data model
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
+
+## Defining the Core Entities
 
 ### Device session
 
@@ -469,7 +487,7 @@ Traces carry subject revision and cache age but avoid exposing viewer relationsh
 - 99.99% of privacy invalidations reach healthy edges within 3 seconds
 - Fewer than 0.01% of responses exceed their declared validity boundary
 
-## Important tradeoffs
+## Design Trade-offs
 
 ### Accuracy versus cost
 
@@ -503,7 +521,7 @@ Write fan-out is efficient for ordinary users. It explodes for popular subjects.
 4. Add high-priority privacy invalidation, relationship-aware views, reconciliation, and regional isolation.
 5. Mature with adaptive lease policy, product-specific derived views, abuse detection, and formal privacy audits.
 
-## Final design
+## Final Design Recap
 
 The platform models presence as expiring evidence from device sessions rather than a durable boolean. Regional gateways create fenced session leases, accept coarse activity transitions, and write ordered changes. Stream processors aggregate all valid sessions into revisioned user state while applying visibility and availability policy. Regional caches serve point and batch reads, and a hierarchical fan-out tier streams only current state to interested edges.
 

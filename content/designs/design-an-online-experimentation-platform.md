@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10B assignments/day · 100K concurrent experiments
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an Online Experimentation Platform?
 
 An online experimentation platform helps teams measure whether a product change causes an improvement. It assigns eligible subjects to variants, records actual exposure, joins outcomes, computes governed metrics, and reports uncertainty and safety signals.
 
 The difficult part is not dividing traffic. Trustworthy experiments require stable assignment, correct units of analysis, unbiased exposure data, point-in-time configuration, metric consistency, and statistical methods that match how results are monitored. A fast dashboard with flawed data can confidently recommend the wrong product decision.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Define experiments, variants, targeting, allocation, and duration
 - Assign users, accounts, devices, or requests deterministically
@@ -27,7 +29,7 @@ The difficult part is not dividing traffic. Trustworthy experiments require stab
 - Support ramps, pauses, rollbacks, and mutually exclusive layers
 - Preserve audit history and decision records
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support ten billion assignments per day
 - Run 100,000 concurrent experiments
@@ -40,7 +42,18 @@ The difficult part is not dividing traffic. Trustworthy experiments require stab
 
 The platform provides evidence. It does not replace product judgment, ethical review, or domain-specific safety policy.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the online experimentation platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one billion daily active subjects, ten assignments per subject per day, and hundreds of outcome events per subject.
 
@@ -98,7 +111,7 @@ Content-Type: application/json
 
 Most production applications evaluate locally from a signed configuration snapshot rather than make this remote call. The contract remains identical across SDKs.
 
-## High-level architecture
+## High-Level Design
 
 The control plane publishes experiment configuration. SDKs assign locally, while an independent data plane processes exposure and outcomes.
 
@@ -120,6 +133,11 @@ flowchart LR
 ```
 
 Assignment does not depend on analytics availability. Event delivery is asynchronous and bounded.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Experiment lifecycle
 
@@ -393,7 +411,7 @@ flowchart LR
   Observe --> Analyze[Cluster-level Analysis]
 ```
 
-The number of independent clusters—not user events—determines effective sample size.
+The number of independent clusters-not user events-determines effective sample size.
 
 These experiments often need longer duration and stronger operational coordination.
 
@@ -579,7 +597,7 @@ Track:
 
 Synthetic subjects continuously verify deterministic assignment, exposure logging, outcome joins, metrics, SRM detection, guardrails, and emergency stop.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Local vs remote assignment
 
@@ -601,4 +619,4 @@ Large initial samples shorten experiments but increase blast radius. Staged ramp
 
 Mutual exclusion reduces interaction bias but leaves traffic unused and limits concurrent learning. Layer only experiments likely to interfere and record cross-enrollment elsewhere.
 
-The central principle is that trustworthy experimentation requires deterministic assignment, honest exposure, versioned metrics, and a predeclared decision process—not merely a difference between two dashboard numbers.
+The central principle is that trustworthy experimentation requires deterministic assignment, honest exposure, versioned metrics, and a predeclared decision process-not merely a difference between two dashboard numbers.

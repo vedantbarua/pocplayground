@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1M decisions/second · 100B events/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Real-Time Fraud Detection Platform?
 
 A fraud detection platform decides whether an activity should be allowed, challenged, delayed, or blocked. It protects payments, account access, marketplace transactions, promotions, and content systems from adversaries who continuously adapt.
 
 The system must respond in milliseconds while combining recent behavior, long-term history, identity, devices, relationships, policy, and machine learning. False positives harm legitimate users; false negatives create financial and safety loss. Every decision needs an explanation and a path for correction.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Ingest transaction, identity, device, account, and outcome events
 - Compute low-latency behavioral and velocity features
@@ -27,7 +29,7 @@ The system must respond in milliseconds while combining recent behavior, long-te
 - Explain decisions to authorized users and systems
 - Retrain, validate, deploy, and monitor models
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Serve one million synchronous decisions per second
 - Respond within 100 milliseconds at the 99th percentile
@@ -40,7 +42,18 @@ The system must respond in milliseconds while combining recent behavior, long-te
 
 The platform produces risk decisions and recommended actions. Product services remain responsible for enforcing business invariants and making irreversible financial changes idempotently.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the real-time fraud detection platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one million peak decisions per second, 100 billion behavioral events per day, and hundreds of features per request.
 
@@ -89,7 +102,7 @@ The idempotency key returns the same decision for a retried attempt. A new busin
 
 Scores are internal signals. The versioned policy maps them, rules, and context to an action.
 
-## High-level architecture
+## High-Level Design
 
 The online path is bounded and local. Event streams update features, training data, graphs, cases, and analytics asynchronously.
 
@@ -113,6 +126,11 @@ flowchart LR
 ```
 
 Model and policy artifacts are immutable and preloaded. A request never waits for offline storage, training, or case creation.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Event ingestion
 
@@ -485,7 +503,7 @@ Controls include:
 - Dataset and model approval records
 - Fairness evaluation on legally and ethically approved cohorts
 
-Proxy variables can recreate sensitive attributes even when those fields are removed. Governance reviews sources, feature meaning, and measured impact—not only column names.
+Proxy variables can recreate sensitive attributes even when those fields are removed. Governance reviews sources, feature meaning, and measured impact-not only column names.
 
 An appeal process feeds verified corrections back into cases and labels.
 
@@ -587,7 +605,7 @@ Synthetic accounts exercise known rule, model, challenge, fallback, and case pat
 
 Operational dashboards separate technical availability from decision quality. A fast model returning badly drifted scores is not healthy.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Rules vs models
 
@@ -609,4 +627,4 @@ Cross-region patterns detect coordinated attacks, while data residency limits ra
 
 Emergency rules stop active attacks quickly but can create false positives and technical debt. Expiration, simulation, ownership, and retrospective review keep them controlled.
 
-The central principle is to make every decision a reproducible combination of trusted events, point-in-time features, versioned rules, model outputs, and explicit action policy—then learn from outcomes without treating past decisions as truth.
+The central principle is to make every decision a reproducible combination of trusted events, point-in-time features, versioned rules, model outputs, and explicit action policy-then learn from outcomes without treating past decisions as truth.

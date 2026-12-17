@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10B objects · 10M location updates/second · 5M queries/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Geospatial Indexing and Query Service?
 
 A geospatial indexing service answers questions such as “what is nearby?”, “which objects are inside this boundary?”, and “did this moving object enter a geofence?” It supports delivery, mobility, logistics, retail discovery, connected devices, risk systems, and mapping products.
 
 The difficult part is mapping a curved world onto distributed storage. Dense cities create spatial hotspots, objects move between partitions, polygons cross thousands of cells, longitude wraps at the antimeridian, and approximate indexes must be followed by exact geometry checks.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create, update, and delete points, paths, and polygons
 - Search objects within a radius of a coordinate
@@ -27,7 +29,7 @@ The difficult part is mapping a curved world onto distributed storage. Dense cit
 - Import large static datasets and stream incremental changes
 - Apply tenant-specific retention and location privacy policies
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Store ten billion objects
 - Process ten million location updates per second
@@ -38,7 +40,18 @@ The difficult part is mapping a curved world onto distributed storage. Dense cit
 - Survive node and availability-zone failures
 - Respect regional data residency and precision policies
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the geospatial indexing and query service. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one billion moving objects update every 100 seconds on average, with dense bursts from cities and events.
 
@@ -69,7 +82,7 @@ Validate latitude, normalize longitude, reject invalid rings, and define polygon
 
 Every moving update carries both an observation timestamp and a monotonic source sequence. Arrival time alone cannot resolve delayed mobile updates.
 
-## API examples
+## API or System Interface
 
 ```http
 PUT /v1/objects/driver_82/location
@@ -91,7 +104,7 @@ GET /v1/nearby?lat=41.8819&lon=-87.6278&radius=3000&limit=20&vehicleType=bike
 
 The response includes object ID, distance, freshness, relevant attributes, and a signed cursor. Results declare whether distance and containment are exact or approximate.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -114,6 +127,11 @@ flowchart LR
 ```
 
 The spatial index produces candidates. The exact geometry engine removes false positives and computes authoritative distance or intersection.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Hierarchical spatial cells
 
@@ -441,7 +459,7 @@ Track:
 
 Useful SLOs include 99.99% update availability, 99.9% of ordinary nearby queries under 50 milliseconds, and 99.9% of moving updates visible in regional search within two seconds.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -464,7 +482,7 @@ Useful SLOs include 99.99% update availability, 99.9% of ordinary nearby queries
 
 Start with explicit coordinate, distance, boundary, and freshness semantics. Spatial bugs often look plausible on a map while returning the wrong object near a cell edge or date line.
 
-## Final design
+## Final Design Recap
 
 Represent points and shapes through hierarchical spherical cell coverings, using cell prefixes as the basis for partition routing and query pruning. Keep authoritative moving-object state keyed by object ID, derive cell membership asynchronously with sequence-based deduplication, and store static geometry in immutable indexed blocks. Nearby and polygon queries gather candidates from covered cells, push filters to shards, then apply robust exact geometry checks before ranking. Split dense cells dynamically, bound every query by cells and candidates, and separate current location state from compressed historical tracks.
 

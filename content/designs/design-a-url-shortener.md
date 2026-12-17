@@ -8,11 +8,13 @@ readTime: 12 min read
 scale: 100M links · 10B redirects/month
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a URL Shortener?
 
 A URL shortener maps a long URL to a compact alias and redirects visitors who open that alias. The product looks simple, but its traffic is highly asymmetric: creating a link is occasional; resolving one can happen millions of times.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create a short link for a valid destination URL
 - Redirect a short link to its destination
@@ -20,7 +22,7 @@ A URL shortener maps a long URL to a compact alias and redirects visitors who op
 - Prevent different links from receiving the same alias
 - Record click events without slowing down redirects
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Redirects should complete in under 100 milliseconds at the 99th percentile
 - Created links must not be lost
@@ -29,7 +31,18 @@ A URL shortener maps a long URL to a compact alias and redirects visitors who op
 
 Editing destinations, authentication, abuse review, and detailed analytics are useful extensions but are not required for the first version.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the url shortener. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume the system creates **100 million links per month** and serves **10 billion redirects per month**. That is a 100:1 read-to-write ratio.
 
@@ -41,7 +54,7 @@ Assume the system creates **100 million links per month** and serves **10 billio
 
 Seven Base62 characters provide `62⁷`, or roughly 3.5 trillion, possible aliases. This is ample room, but key generation still needs to avoid collisions and hot partitions.
 
-## API design
+## API or System Interface
 
 The write API validates the destination, applies policy checks, and returns the complete short URL.
 
@@ -65,7 +78,7 @@ Content-Type: application/json
 
 The redirect endpoint is intentionally small: `GET /{key}` returns `302 Found` with the destination in the `Location` header. A `302` is preferable while links may change; immutable links can use a cache-friendly `301` or `308`.
 
-## High-level architecture
+## High-Level Design
 
 Separate link creation from redirection because the paths have different performance and consistency needs. The write path values correctness. The read path values latency and availability.
 
@@ -83,6 +96,11 @@ flowchart LR
 ```
 
 The edge caches popular redirects close to users. On an edge miss, the redirect service checks Redis and then the durable link store. Click events go to a stream asynchronously, so analytics cannot delay the user-facing redirect.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Generating short keys
 
@@ -164,7 +182,7 @@ As the system grows:
 - Use per-tenant domains and quotas
 - Move expired records to cheaper archival storage
 
-## Trade-offs
+## Design Trade-offs
 
 **Sequential IDs vs. random keys:** sequential allocation guarantees uniqueness and is efficient, but raw sequences reveal volume. Random keys conceal volume but require collision handling.
 

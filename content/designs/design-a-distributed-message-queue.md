@@ -8,11 +8,13 @@ readTime: 13 min read
 scale: 1B messages/day · 7-day retention
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Message Queue?
 
 A message queue lets producers publish work without waiting for consumers to process it. It absorbs traffic spikes, isolates failures, and allows independent services to evolve at different speeds.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Producers can publish messages to a named topic
 - Consumers can read messages independently through consumer groups
@@ -21,7 +23,7 @@ A message queue lets producers publish work without waiting for consumers to pro
 - Consumers can retry failed work without blocking healthy messages forever
 - Producers and consumers can inspect delivery progress
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Acknowledged messages must survive machine and availability-zone failures
 - Publishing and consumption should normally complete within 100 milliseconds
@@ -31,7 +33,18 @@ A message queue lets producers publish work without waiting for consumers to pro
 
 Global ordering and exactly-once side effects are deliberately excluded. Both are possible only with significant coordination and constraints.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed message queue. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume **1 billion messages per day**, an average payload of **1 KB**, and seven days of retention. Traffic may peak at five times the daily average.
 
@@ -69,7 +82,7 @@ Content-Type: application/json
 
 Consumers fetch from an assigned partition starting at an offset. They commit a newer offset only after processing succeeds. A consumer group behaves like one logical subscriber: each partition is assigned to at most one active member of that group.
 
-## High-level architecture
+## High-Level Design
 
 The control plane manages topics, partition assignments, membership, and broker health. The data plane handles message writes and reads. Keeping them separate prevents metadata operations from sitting on the high-volume message path.
 
@@ -93,6 +106,11 @@ flowchart LR
 ```
 
 Clients cache topic metadata and send requests directly to the broker leading the target partition. This avoids routing every message through a central proxy.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Partitioning and ordering
 
@@ -185,7 +203,7 @@ Retries relax ordering because later messages may complete before the failed one
 
 ## Backpressure and slow consumers
 
-The queue protects producers from short consumer outages by retaining a backlog. It does not provide infinite buffering. Monitor **consumer lag**—the distance between the newest partition offset and the group’s committed offset.
+The queue protects producers from short consumer outages by retaining a backlog. It does not provide infinite buffering. Monitor **consumer lag**-the distance between the newest partition offset and the group’s committed offset.
 
 When lag grows:
 
@@ -221,7 +239,7 @@ Operational safeguards include:
 - Alerting on lag growth rate, not only absolute lag
 - Regularly testing broker, zone, and controller failures
 
-## Trade-offs
+## Design Trade-offs
 
 **Push vs. pull:** pull gives consumers control over batching and backpressure. Push can reduce latency but makes slow-consumer handling harder.
 
@@ -231,4 +249,4 @@ Operational safeguards include:
 
 **Availability vs. durability:** accepting writes with too few replicas keeps the system available but risks acknowledged data. Critical topics should reject writes rather than silently weaken their guarantee.
 
-The core design is an append-only partitioned log with replicated leaders. Everything else—consumer groups, retries, replay, and delivery guarantees—builds on the decision to make offsets explicit and consumers responsible for their own progress.
+The core design is an append-only partitioned log with replicated leaders. Everything else-consumer groups, retries, replay, and delivery guarantees-builds on the decision to make offsets explicit and consumers responsible for their own progress.

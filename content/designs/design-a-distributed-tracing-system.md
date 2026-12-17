@@ -8,13 +8,15 @@ readTime: 15 min read
 scale: 50M spans/second · 10B traces/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Tracing System?
 
 A distributed trace follows one request as it crosses services, queues, databases, and external APIs. Each unit of work emits a span containing timing, relationships, status, and selected attributes. Together, those spans explain where time was spent and where a request failed.
 
 The system must handle enormous write volume without adding meaningful latency to production requests. It must also preserve the rare slow or failed traces engineers care about, even though keeping every span is prohibitively expensive.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create and propagate trace context across services and asynchronous work
 - Accept spans from many languages and runtimes
@@ -25,7 +27,7 @@ The system must handle enormous write volume without adding meaningful latency t
 - Support exemplars linking metrics to traces and traces to logs
 - Enforce tenant, retention, and sensitive-data policies
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Ingest up to 50 million spans per second
 - Add negligible overhead to application requests
@@ -38,7 +40,18 @@ The system must handle enormous write volume without adding meaningful latency t
 
 Tracing is an observability aid, never part of business correctness. Application behavior must not depend on successfully exporting a span.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed tracing system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 10 billion requests per day, an average of 20 spans per trace, and a peak of 50 million spans per second before sampling.
 
@@ -133,7 +146,7 @@ Instrumentation runs inside production processes, so failure isolation is essent
 
 Library versions and instrumentation scope travel with spans. This helps identify a faulty agent or semantic change.
 
-## High-level architecture
+## High-Level Design
 
 Local collectors receive spans from application SDKs. Regional gateways validate and durably buffer them before multiple processing paths assemble, sample, store, and analyze traces.
 
@@ -154,6 +167,11 @@ flowchart LR
 ```
 
 Collectors keep vendor credentials and routing logic out of applications. They can enrich spans with trusted infrastructure metadata, batch exports from many processes, and apply local policy.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Head sampling
 
@@ -420,7 +438,7 @@ Track:
 
 Synthetic requests traverse known service graphs in every region. Probes verify propagation, span relationships, sampling behavior, searchability, and log correlation.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Head vs tail sampling
 

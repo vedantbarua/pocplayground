@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1T events/second · exabytes of state · millions of running jobs
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Stream Processing Platform?
 
 A distributed stream processing platform runs continuous computations over unbounded data. Jobs read ordered event logs, transform and join records, maintain keyed state, evaluate event-time windows, and write results to databases, streams, indexes, and data lakes.
 
 The difficult part is coordinating state with progress. Workers fail, events arrive late and out of order, operators back up, jobs change parallelism, and external sinks may accept a write before the worker records success. The platform must recover without losing state or silently producing inconsistent results.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Submit declarative SQL and programmatic dataflow jobs
 - Build and optimize directed operator graphs
@@ -28,7 +30,7 @@ The difficult part is coordinating state with progress. Workers fail, events arr
 - Apply backpressure and isolate tenant resource usage
 - Expose lag, state, checkpoint, watermark, and data-quality telemetry
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Process one trillion events per second across the fleet
 - Support exabytes of managed state and millions of jobs
@@ -39,7 +41,18 @@ The difficult part is coordinating state with progress. Workers fail, events arr
 - Continue running existing jobs during control-plane outages
 - Make delivery guarantees and incomplete results explicit
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed stream processing platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 The platform spans many clusters. A single large job may process tens of millions of events per second, use thousands of workers, and retain petabytes of state.
 
@@ -66,7 +79,7 @@ Separate three guarantees:
 
 Exactly-once state transitions do not make a nondeterministic user function deterministic. Exactly-once sink effects require sink cooperation or idempotent writes. The API states each guarantee independently.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 JobDefinition {
@@ -92,7 +105,7 @@ Checkpoint {
 
 Job definitions and completed checkpoints are immutable. Execution state is a projection over durable workflow events.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -114,6 +127,11 @@ flowchart TB
 ```
 
 The global service owns job identity and placement. Regional control planes schedule tasks and coordinate recovery. Workers process records using local graph and checkpoint state.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Job submission and compilation
 
@@ -573,7 +591,7 @@ Suggested objectives include:
 
 Processing availability and result freshness are separate. A job can be running while its watermark is stuck and its business output is stale.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Exactly once versus throughput
 
@@ -603,7 +621,7 @@ Rapid scaling helps stateless work. Moving terabytes of keyed state can cost mor
 4. Add elastic rescaling, autoscaling, durable shuffle, multi-tenant quotas, and regional recovery.
 5. Mature with incremental state changelogs, online state migration, unified backfills, and automated correctness probes.
 
-## Final design
+## Final Design Recap
 
 The platform compiles streaming programs into versioned parallel operator graphs. Replayable sources, deterministic key groups, managed state, event-time watermarks, and coordinated barriers establish a consistent recovery boundary. Transactional or idempotent sinks extend that boundary to external effects when their capabilities permit.
 

@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10M jobs/hour · 100K concurrent runners
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a CI/CD Platform?
 
 A continuous integration and delivery platform reacts to source changes, runs builds and tests, produces trusted artifacts, and deploys them through protected environments. It must coordinate untrusted code, scarce compute, credentials, approvals, and production changes without coupling every repository to custom automation.
 
 The hard part is preserving trust across the chain. A successful deployment should identify the exact source, workflow, runner, artifact, approvals, and policy that produced it. Retries must not create duplicate releases, and pull requests from untrusted contributors must never gain production secrets.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Trigger pipelines from source events, schedules, APIs, and manual actions
 - Parse pipeline definitions into jobs and dependencies
@@ -27,7 +29,7 @@ The hard part is preserving trust across the chain. A successful deployment shou
 - Roll out releases progressively and roll them back
 - Emit webhooks, notifications, provenance, and audit records
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Schedule ten million jobs per hour
 - Support 100,000 concurrent runners
@@ -40,7 +42,18 @@ The hard part is preserving trust across the chain. A successful deployment shou
 
 The platform coordinates delivery. It does not make tests deterministic, deployments backward compatible, or unsafe scripts secure.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the ci/cd platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one million repositories, ten million jobs per hour at peak, and 100,000 concurrent runners.
 
@@ -79,7 +92,7 @@ Core objects include workflow, run, job, step, attempt, artifact, environment, d
 
 The pipeline snapshot pins the source commit, workflow file, reusable dependencies, policy version, inputs, and identity of the trigger.
 
-## High-level architecture
+## High-Level Design
 
 The control plane creates durable runs and schedules jobs. Runners execute untrusted steps through outbound connections.
 
@@ -100,6 +113,11 @@ flowchart LR
 ```
 
 Runners never receive broad database credentials. They poll for leased jobs and receive short-lived access scoped to one execution.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Trigger ingestion
 
@@ -517,7 +535,7 @@ Synthetic repositories continuously exercise trusted and untrusted runs, caching
 
 The run timeline should explain why every job ran, skipped, waited, retried, or failed.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Hosted vs self-hosted runners
 
@@ -539,4 +557,4 @@ Rollback works for immutable application artifacts and traffic. Schema changes a
 
 Build jobs can run anywhere suitable. Production environment mutations need one fenced coordinator to prevent conflicting releases.
 
-The central principle is to make the artifact—not the runner workspace or branch name—the unit promoted through environments, with identity, provenance, policy, and deployment state attached end to end.
+The central principle is to make the artifact-not the runner workspace or branch name-the unit promoted through environments, with identity, provenance, policy, and deployment state attached end to end.

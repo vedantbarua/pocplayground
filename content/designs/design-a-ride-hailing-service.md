@@ -8,11 +8,13 @@ readTime: 15 min read
 scale: 50M trips/day · 5M active drivers
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Ride-Hailing Service?
 
 A ride-hailing service connects a rider requesting transportation with an eligible nearby driver. It must combine a high-volume stream of approximate driver locations with a strongly controlled trip lifecycle involving dispatch, pricing, payment, and safety.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Show nearby available drivers and an estimated pickup time
 - Estimate fare and route before booking
@@ -22,7 +24,7 @@ A ride-hailing service connects a rider requesting transportation with an eligib
 - Charge the rider and pay the driver
 - Support cancellation, ratings, receipts, and safety workflows
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Produce an initial match within a few seconds
 - Prevent one driver or rider from holding multiple active trips
@@ -33,16 +35,27 @@ A ride-hailing service connects a rider requesting transportation with an eligib
 
 Scheduled rides, pooled trips, food delivery, and autonomous fleets introduce additional constraints and are outside the first version.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the ride-hailing service. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 50 million completed trips per day, five million drivers online at peak, and one location update every four seconds per active driver.
 
 | Resource | Average | Peak assumption |
 | --- | ---: | ---: |
 | Trip requests | 580/second | 10,000/second |
-| Driver location updates | — | 1.25M/second |
+| Driver location updates | - | 1.25M/second |
 | Active trips at 20-minute average | 694,000 | 2M |
-| Rider tracking reads | — | 500,000/second |
+| Rider tracking reads | - | 500,000/second |
 
 Location traffic dominates request count, but trip-state and payment writes require stronger correctness. These paths should not share one storage or consistency model.
 
@@ -77,7 +90,7 @@ Driver actions include the expected trip version. A stale accept or completion c
 
 Location updates use a compact streaming or datagram-oriented endpoint with driver ID, coordinates, heading, speed, accuracy, device timestamp, and monotonically increasing sequence number.
 
-## High-level architecture
+## High-Level Design
 
 The location plane ingests ephemeral, high-volume updates. The trip plane owns durable lifecycle transitions. Dispatch joins both worlds by reading nearby availability and reserving one driver.
 
@@ -99,6 +112,11 @@ flowchart LR
 ```
 
 Trip services publish durable events for analytics, receipts, support, and payment workflows. Those consumers do not participate in latency-sensitive matching.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Driver location ingestion
 
@@ -266,7 +284,7 @@ Cancellations race with assignment, arrival, and trip start. The trip-state comp
 
 If an assigned driver stops reporting or cancels before pickup, the trip can return to searching with an incremented dispatch attempt. Prior reservation tokens become invalid.
 
-Cancellation fees depend on timing and progress. Calculate them from durable server events—not client clocks—and record the policy version and inputs.
+Cancellation fees depend on timing and progress. Calculate them from durable server events-not client clocks-and record the policy version and inputs.
 
 After a configured number of failed matches, widen the search, offer another product, update the estimate, or fail clearly. Infinite retry loops create poor experiences and uncontrolled dispatch load.
 
@@ -326,7 +344,7 @@ Synthetic riders and drivers should continuously request, accept, start, complet
 
 Operational tools that modify trip state must use the same validated transition API as clients, require reason codes, and create immutable audit records.
 
-## Trade-offs
+## Design Trade-offs
 
 **Frequent vs. sparse location updates:** frequent updates improve ETA and tracking but increase battery, bandwidth, storage, and privacy exposure.
 

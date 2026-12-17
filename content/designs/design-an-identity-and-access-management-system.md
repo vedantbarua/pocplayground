@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 500M identities · 2M authorization checks/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an Identity and Access Management System?
 
 An identity and access management system answers two questions: **who is making this request**, and **what are they allowed to do**? It manages identities, credentials, sessions, service accounts, roles, policies, and security events for many applications.
 
 The system sits on a critical path. An outage can lock every user out, while an incorrect allow decision can expose sensitive data. The design therefore separates high-assurance identity workflows from a highly available authorization path with bounded, carefully invalidated caches.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Register and recover user accounts
 - Authenticate with passwords, passkeys, enterprise federation, and MFA
@@ -27,7 +29,7 @@ The system sits on a critical path. An outage can lock every user out, while an 
 - Detect risky sign-ins and require stronger verification
 - Support tenant-specific identity providers and policies
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support 500 million identities and two million authorization checks per second
 - Keep local authorization checks below five milliseconds at the 99th percentile
@@ -38,9 +40,20 @@ The system sits on a critical path. An outage can lock every user out, while an 
 - Provide tamper-evident audit history
 - Resist replay, credential stuffing, enumeration, and token theft
 
-The system provides identity and policy primitives. Product services still own business invariants—for example, whether an order can be refunded after fulfillment.
+The system provides identity and policy primitives. Product services still own business invariants-for example, whether an order can be refunded after fulfillment.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the identity and access management system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 500 million identities, 100 million daily active users, and 20 protected service requests per active user per day.
 
@@ -73,7 +86,7 @@ One person may link several login methods without creating duplicate product ide
 
 Public identifiers are random and non-sequential. Usernames and email addresses are mutable attributes, not database keys.
 
-## High-level architecture
+## High-Level Design
 
 Separate identity administration, authentication, token issuance, and authorization evaluation.
 
@@ -98,6 +111,11 @@ flowchart LR
 ```
 
 The identity edge handles protocol validation, abuse controls, and regional routing. Credential verification runs in isolated services. Signing keys are available only to the token service, preferably through managed cryptographic hardware.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Registration and account recovery
 
@@ -164,7 +182,7 @@ MFA enrollment and factor removal require recent authentication. Removing the la
 
 The risk engine evaluates sign-in context such as device continuity, impossible travel, network reputation, credential failures, user history, and requested privilege.
 
-It returns allow, deny, or step-up—not a final product authorization decision. Models and rules are versioned, and their inputs are minimized to what security policy permits.
+It returns allow, deny, or step-up-not a final product authorization decision. Models and rules are versioned, and their inputs are minimized to what security policy permits.
 
 Run fast rules synchronously and deeper anomaly analysis asynchronously. A risk service outage follows an explicit policy: privileged access may fail closed, while low-risk consumer access may require MFA or use a conservative fallback.
 
@@ -454,7 +472,7 @@ Metrics must avoid high-cardinality user identifiers. Security investigations us
 
 Synthetic identities continuously test registration, sign-in, MFA, refresh rotation, revocation, federation, and authorization from every region.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Self-contained vs opaque tokens
 

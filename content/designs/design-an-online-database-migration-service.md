@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10 PB migrated/day · 100K concurrent migrations · seconds of downtime
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an Online Database Migration Service?
 
 An online database migration service moves production data from a source database to a target while applications continue serving traffic. It supports infrastructure refreshes, cloud adoption, regional moves, sharding changes, engine upgrades, and cross-engine migrations.
 
 The difficult part is not copying a snapshot. Writes continue during the copy, schemas evolve, records can be transformed, large tables must be parallelized without overwhelming production, and cutover must guarantee that no acknowledged write is lost or applied twice.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Discover source schemas, size, load, and migration blockers
 - Convert compatible schemas and surface manual changes
@@ -29,7 +31,7 @@ The difficult part is not copying a snapshot. Writes continue during the copy, s
 - Resume after worker, network, or regional failures
 - Retain complete operation and validation evidence
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Migrate ten petabytes per day across 100,000 concurrent jobs
 - Keep source performance impact within an operator-defined budget
@@ -40,7 +42,18 @@ The difficult part is not copying a snapshot. Writes continue during the copy, s
 - Detect silent corruption before target promotion
 - Keep tenant migrations isolated from one another
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the online database migration service. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100,000 concurrent migrations, ten petabytes copied per day, and an average change rate equal to five percent of baseline data per day.
 
@@ -79,7 +92,7 @@ The migration plan is immutable after execution begins. Changing a mapping or tr
 
 Positions are engine-specific log sequence numbers, transaction IDs, timestamps, or binlog coordinates. Store their type and comparison semantics rather than treating every position as an integer.
 
-## High-level architecture
+## High-Level Design
 
 The control plane manages intent and workflow. Data movement occurs through regional workers close to the databases.
 
@@ -104,6 +117,11 @@ flowchart TB
 ```
 
 The control plane never proxies row data. It stores metadata and signed task assignments; regional workers move encrypted data directly between approved endpoints.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Migration lifecycle
 
@@ -252,7 +270,7 @@ sequenceDiagram
   A->>T: Apply source transaction P42
   A->>T: Update checkpoint to P42
   A->>T: Commit
-  Note over A,T: Crash after commit is safe; retry observes P42
+  Note over A,T: Crash after commit is safe - retry observes P42
 ```
 
 When the target lacks transactional checkpointing, use deterministic operation IDs, conditional writes, or an idempotency ledger. Document weaker guarantees explicitly.
@@ -427,7 +445,7 @@ Track metrics per tenant, migration, table, source, and target without using sen
 
 Useful SLOs include no undetected CDC gaps, 99.9% of healthy tasks making checkpoint progress within five minutes, and cutover never proceeding with a failed critical validation gate.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -451,8 +469,8 @@ Useful SLOs include no undetected CDC gaps, 99.9% of healthy tasks making checkp
 
 Begin with one source-target pair and make its guarantees explicit. A broad connector catalog is less valuable than one path that can prove it did not lose or duplicate data.
 
-## Final design
+## Final Design Recap
 
 Use a durable control plane to assess databases, freeze a versioned migration plan, and orchestrate regional data movers. Establish an atomic snapshot and CDC boundary, copy stable key ranges through encrypted immutable chunks, and apply changes with transactional checkpoints for effectively-once behavior. Protect production through hierarchical rate limits and adaptive backpressure. Validate structure, range fingerprints, constraints, and representative queries continuously. At cutover, drain application writes, fence the source, apply through a final position, validate, and activate the target under a new routing epoch. Keep reverse CDC during the rollback window when the recovery objective requires it.
 
-The central principle is that progress must be provable. Every copied range, applied transaction, validation result, and routing change needs a durable checkpoint so failures cause retries—not ambiguity about which database contains the authoritative data.
+The central principle is that progress must be provable. Every copied range, applied transaction, validation result, and routing change needs a durable checkpoint so failures cause retries-not ambiguity about which database contains the authoritative data.

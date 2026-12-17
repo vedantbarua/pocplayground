@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100 PB protected · 10M resources
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Backup and Disaster Recovery Platform?
 
 A backup and disaster recovery platform protects databases, virtual machines, filesystems, object stores, and application configuration from accidental deletion, corruption, infrastructure failure, and ransomware.
 
-Copying bytes is only the beginning. A useful backup must be internally consistent, complete, encrypted, retained under policy, isolated from compromised administrators, and restorable within a defined time. Recovery—not backup completion—is the final correctness test.
+Copying bytes is only the beginning. A useful backup must be internally consistent, complete, encrypted, retained under policy, isolated from compromised administrators, and restorable within a defined time. Recovery-not backup completion-is the final correctness test.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Discover resources and assign backup policies
 - Create crash-consistent and application-consistent recovery points
@@ -27,7 +29,7 @@ Copying bytes is only the beginning. A useful backup must be internally consiste
 - Verify backup integrity and run recovery drills
 - Export audit evidence and recovery reports
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Protect 100 petabytes across ten million resources
 - Never report a recovery point successful if required data is missing
@@ -39,6 +41,17 @@ Copying bytes is only the beginning. A useful backup must be internally consiste
 - Detect latent corruption before an emergency
 
 The system cannot guarantee business continuity without application ownership. Dependencies, credentials, DNS, network policy, and external services must be included in recovery plans.
+
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the backup and disaster recovery platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
 
 ## Recovery objectives
 
@@ -54,12 +67,12 @@ timeline
   10:05 : Failure occurs
   10:05 : RPO equals five minutes of potential change loss
   10:05 : Recovery begins
-  10:35 : Service restored — RTO equals thirty minutes
+  10:35 : Service restored - RTO equals thirty minutes
 ```
 
 Daily snapshots cannot meet a five-minute RPO. Cold archive cannot meet a ten-minute RTO. Policy must align capture frequency, storage tier, replicas, and restore compute with actual objectives.
 
-## Capacity estimates
+## Back-of-the-Envelope Estimation
 
 Assume 100 petabytes of logical protected data, ten million resources, a 5% daily change rate, and multiple retained versions.
 
@@ -92,7 +105,7 @@ Policies are versioned. Every recovery point records the exact policy applied.
 
 Resource discovery continuously checks for uncovered assets. Newly created production data should not wait for a manual registration step.
 
-## High-level architecture
+## High-Level Design
 
 The control plane schedules protection and tracks metadata. Agents and provider integrations capture data into an isolated immutable storage plane.
 
@@ -112,6 +125,11 @@ flowchart LR
 ```
 
 The backup plane uses separate identities, accounts, keys, networks, and administrative roles from production. A compromised production account should not be able to erase its own backups.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Resource discovery and coverage
 
@@ -173,7 +191,7 @@ sequenceDiagram
   O->>O: Commit consistency-group recovery point
 ```
 
-Bound the freeze window. If every member does not succeed before the deadline, abort the group or mark it incomplete—never present a mixed-time set as consistent.
+Bound the freeze window. If every member does not succeed before the deadline, abort the group or mark it incomplete-never present a mixed-time set as consistent.
 
 ## Full and incremental capture
 
@@ -577,7 +595,7 @@ The top-level dashboard should answer: which critical resources cannot currently
 
 Synthetic protected resources continuously test snapshot, incremental capture, deletion, replication, restore, and point-in-time replay.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Frequent recovery points vs source cost
 

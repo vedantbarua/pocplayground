@@ -8,13 +8,15 @@ readTime: 15 min read
 scale: 100M customers · 10K payment attempts/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Payment Processing System?
 
 A payment system accepts money from a customer and makes it available to a merchant. The difficult part is not sending an API request to a bank. It is preserving a correct financial history while several external systems respond slowly, retry requests, deliver events out of order, or disagree about the outcome.
 
 This design covers card payments for an online platform. Bank transfers, wallets, and regional payment methods can use the same payment and ledger abstractions, but each needs a specialized connector and state machine.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create and confirm a payment
 - Authorize funds and capture them immediately or later
@@ -25,7 +27,7 @@ This design covers card payments for an online platform. Bank transfers, wallets
 - Reconcile internal records with processors and banks
 - Provide an auditable transaction history
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Never lose or silently duplicate a financial operation
 - Keep the payment API available during processor degradation
@@ -37,7 +39,18 @@ This design covers card payments for an online platform. Bank transfers, wallets
 
 Exactly-once delivery is not available across the internet. The practical goal is **effectively-once financial effects** using idempotent commands, durable state transitions, immutable ledger entries, and reconciliation.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the payment processing system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 million customers, 20 million payments per day, and a ten-times peak during major sales.
 
@@ -51,7 +64,7 @@ Assume 100 million customers, 20 million payments per day, and a ten-times peak 
 
 Payment traffic is modest compared with a social feed, but each write has a much higher correctness and audit burden. Storage volume is manageable; consistency, traceability, and operational safety dominate the design.
 
-## API design
+## API or System Interface
 
 The client creates a payment intent before collecting confirmation. The intent is the durable business object for one purchase attempt.
 
@@ -84,7 +97,7 @@ Amounts use integers in the currency's smallest unit. Never use binary floating 
 
 The API returns the current durable state, not a promise that settlement is complete. Some payment methods require a redirect or customer challenge, represented as a structured `clientAction`.
 
-## High-level architecture
+## High-Level Design
 
 The payment service owns the workflow. Processor adapters translate the internal model into provider-specific requests and responses. The ledger records financial effects independently from workflow status.
 
@@ -108,6 +121,11 @@ flowchart LR
 ```
 
 The synchronous path performs only work required to obtain a processor decision and durably record it. Notifications, analytics, receipts, and most downstream updates run asynchronously.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Payment state machine
 
@@ -184,9 +202,9 @@ Every financial transaction contains balanced debit and credit entries. For a $5
 
 | Account | Debit | Credit |
 | --- | ---: | ---: |
-| Processor receivable | $50 | — |
-| Merchant payable | — | $48 |
-| Platform fee revenue | — | $2 |
+| Processor receivable | $50 | - |
+| Merchant payable | - | $48 |
+| Platform fee revenue | - | $2 |
 
 Debits must equal credits for each ledger transaction. Entries are append-only; corrections create reversing entries rather than editing history.
 
@@ -265,7 +283,7 @@ Match by provider reference, amount, currency, operation type, and settlement da
 
 Automate safe repairs through the same audited command path used by normal operations. Never patch balances directly. Daily reconciliation is common, while high-risk signals can run continuously.
 
-## Data model
+## Defining the Core Entities
 
 Core records include:
 
@@ -348,7 +366,7 @@ Alert on symptoms that threaten correctness:
 
 Operational tools should expose safe commands such as retry delivery, refresh provider status, or post an approved reversal. They should not permit arbitrary status or balance edits.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Strong consistency vs availability
 

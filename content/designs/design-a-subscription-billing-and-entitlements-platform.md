@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1B subscriptions · 100B usage events/day · millions of invoices/minute
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Subscription Billing and Entitlements Platform?
 
 A subscription billing platform converts commercial agreements into recurring charges and product access. It manages product catalogs, trials, upgrades, renewals, usage, discounts, taxes, invoices, payments, credits, collections, and entitlements.
 
 The difficult part is time. Plans change, customers upgrade mid-cycle, usage arrives late, tax rules depend on evidence, payment succeeds asynchronously, and cancellations may be immediate or scheduled. The system must reproduce why any amount was charged and why access was granted at a particular moment.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Define versioned products, prices, meters, bundles, and entitlement grants
 - Create and modify subscriptions with effective dates
@@ -27,7 +29,7 @@ The difficult part is time. Plans change, customers upgrade mid-cycle, usage arr
 - Serve low-latency entitlement checks to product systems
 - Support previews, amendments, disputes, refunds, and audit exports
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support one billion subscriptions and one hundred billion usage events per day
 - Acknowledge durable usage ingestion in under 200 milliseconds at p99
@@ -38,7 +40,18 @@ The difficult part is time. Plans change, customers upgrade mid-cycle, usage arr
 - Isolate tenants, customers, contracts, and financial records
 - Continue product authorization safely during billing-plane outages
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the subscription billing and entitlements platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one billion active subscriptions, monthly and annual billing anchors, and usage-heavy customers producing one hundred billion daily events.
 
@@ -70,7 +83,7 @@ Separate responsibilities that are often collapsed into one database:
 
 An invoice is not the ledger, payment state is not subscription state, and entitlement availability is not identical to whether the latest payment attempt succeeded.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 CatalogVersion {
@@ -101,7 +114,7 @@ EntitlementGrant {
 
 Commercial terms are immutable snapshots. Editing a catalog price never changes an existing subscription unless an explicit migration or amendment says so.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -125,6 +138,11 @@ flowchart TB
 ```
 
 Each domain owns its state and publishes immutable events. Durable workflows coordinate operations that span services without relying on distributed database transactions.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Product catalog
 
@@ -572,7 +590,7 @@ Suggested objectives include 99.99% subscription API availability, 99.999% entit
 
 Financial close dashboards emphasize completeness and reconciliation, while product dashboards emphasize entitlement freshness. They are related but not interchangeable.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Real-time versus batch billing
 
@@ -602,7 +620,7 @@ Editing issued invoices is simple and destroys auditability. Use credits, adjust
 4. Expand to global entitlement edges, regional billing cells, enterprise contracts, and multi-currency support.
 5. Mature with automated reconciliation, financial-close controls, pricing simulation, and temporal contract analytics.
 
-## Final design
+## Final Design Recap
 
 The platform represents commercial terms as immutable, effective-dated subscription versions. Durable billing workflows combine frozen terms with sealed usage, deterministic rating, proration, discounts, and tax to create immutable invoices. Payments and credits post balanced journal entries rather than mutating financial history.
 

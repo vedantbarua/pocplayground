@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10M services · 1M experiments/day · thousands of regions and clusters
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Chaos Engineering and Resilience Testing Platform?
 
 A chaos engineering platform deliberately injects controlled failures into systems to test whether resilience mechanisms actually work. It can terminate compute, add network latency, corrupt non-production responses, exhaust bounded resources, revoke dependencies, or simulate regional impairment while measuring service behavior.
 
 The difficult part is safety. The platform has privileged access to production and exists specifically to cause disruption. A stale target, incorrect selector, unavailable abort signal, or compromised agent can turn a bounded experiment into an outage. Safety policy and reversibility must be part of the execution architecture, not a checklist outside it.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Define experiments as versioned hypotheses, targets, faults, observations, and stop conditions
 - Discover live infrastructure, services, dependencies, ownership, and maintenance state
@@ -27,7 +29,7 @@ The difficult part is safety. The platform has privileged access to production a
 - Store results, timelines, telemetry, approvals, and remediation tasks
 - Reuse validated scenarios as continuous resilience tests
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support ten million services and one million experiments per day
 - Abort new fault application within seconds of a safety trigger
@@ -38,7 +40,18 @@ The difficult part is safety. The platform has privileged access to production a
 - Continue local safety enforcement during control-plane partitions
 - Never require production secrets inside experiment definitions
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the chaos engineering and resilience testing platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Experiments are low volume compared with telemetry but high consequence. One regional test can observe millions of time series and coordinate thousands of target agents.
 
@@ -68,7 +81,7 @@ Chaos engineering tests a hypothesis; it is not random destruction.
 
 An experiment that cannot state its expected behavior and abort criteria is not ready for production.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 ExperimentDefinition {
@@ -95,7 +108,7 @@ Observation {
 
 Definitions and target snapshots are immutable. Run state is an append-only workflow history.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -117,6 +130,11 @@ flowchart TB
 ```
 
 The global control plane approves and plans runs. Regional controllers and agents enforce leases, local policy, aborts, and cleanup even when disconnected from the global plane.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Experiment definition
 
@@ -441,7 +459,7 @@ Validated experiments can become recurring resilience checks in pre-production o
 
 A previously safe experiment can become unsafe after architecture, ownership, or capacity changes. Definitions declare expiry and reapproval rules.
 
-Continuous checks track regression in recovery time, fallback correctness, alerting, and runbook behavior—not merely whether the run completed.
+Continuous checks track regression in recovery time, fallback correctness, alerting, and runbook behavior-not merely whether the run completed.
 
 ## Evidence and results
 
@@ -562,7 +580,7 @@ Suggested objectives include 99.99% control-plane availability, 99.999% emergenc
 
 Correctness probes continually run harmless synthetic actions to verify dispatch, leases, abort, cleanup, and audit across every region.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Central control versus local safety
 
@@ -592,7 +610,7 @@ Some real failures destroy state. Test them on isolated replicas or through appr
 4. Expand to regional tests, continuous verification, automated scheduling, and remediation tracking.
 5. Mature with simulation, capacity-aware planning, formal safety policy, and continuous end-to-end stop-path probes.
 
-## Final design
+## Final Design Recap
 
 The platform treats every experiment as a durable, versioned safety workflow. Live inventory and dependency graphs resolve an immutable bounded target set; preflight proves current health, capacity, telemetry, ownership, and cleanup readiness. Regional controllers issue signed, short-lived actions to least-privilege agents that enforce local policy and automatically revert on lease expiry.
 

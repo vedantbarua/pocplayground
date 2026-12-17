@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100B profiles · 10T events/day · millions of segment evaluations/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Customer Data and Identity Resolution Platform?
 
 A customer data platform collects events and attributes from websites, mobile apps, servers, warehouses, support tools, commerce systems, and advertising channels. It connects those observations into governed profiles, computes audiences, and sends approved data to downstream products.
 
 The difficult part is identity. One person may appear as an anonymous browser, mobile device, account, email address, loyalty member, and household member. Identifiers can be shared, recycled, mistyped, stolen, or deleted. A wrong merge can expose one person's data to another, while a wrong split creates inconsistent experiences and measurement.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Collect events through SDKs, APIs, streams, files, and warehouse imports
 - Validate event schemas and preserve immutable raw records
@@ -28,7 +30,7 @@ The difficult part is identity. One person may appear as an anonymous browser, m
 - Process access, correction, deletion, suppression, and opt-out requests
 - Measure collection, identity, segment, and delivery quality
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Maintain one hundred billion profiles and ingest ten trillion events per day
 - Acknowledge durable event collection in under 200 milliseconds at p99
@@ -39,7 +41,18 @@ The difficult part is identity. One person may appear as an anonymous browser, m
 - Continue collection during downstream outages
 - Keep raw identifiers and sensitive traits inside permitted regions
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the customer data and identity resolution platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Ten trillion daily events average roughly 116 million events per second. Traffic is bursty around campaigns, product launches, and mobile reconnections.
 
@@ -70,7 +83,7 @@ Raw events, profile projections, identity graphs, and activation state require d
 
 The platform does not become the authoritative source for every business record. It preserves source provenance and lets domain systems remain authoritative for their fields.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 Event {
@@ -102,7 +115,7 @@ SegmentMembership {
 
 Events and identity evidence are append-only. Profiles and memberships are versioned projections that can be rebuilt.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -128,6 +141,11 @@ flowchart TB
 ```
 
 Collection remains independent of identity, segmentation, and destinations. Downstream backpressure cannot cause accepted customer events to disappear.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Event collection
 
@@ -587,7 +605,7 @@ Suggested objectives include:
 
 Correctness probes create synthetic identities, merges, splits, consent changes, and deletions, then verify every regional projection and test destination.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Deterministic versus probabilistic identity
 
@@ -617,7 +635,7 @@ Broad exports simplify downstream use and make deletion, consent, and correction
 4. Expand into regional cells, purpose-specific views, privacy-safe probabilistic matching, and federated profiles.
 5. Mature with automated identity-quality controls, merge simulation, policy proofs, and continuous end-to-end correctness probes.
 
-## Final design
+## Final Design Recap
 
 The platform preserves immutable customer events before applying versioned schemas, normalization, and identity rules. Deterministic and tightly governed probabilistic evidence creates a typed identity graph whose component assignments remain reversible. Profile projectors resolve source traits with provenance and expose purpose-specific views rather than one unrestricted universal record.
 

@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100K nodes · 10M running containers
 ---
 
-## Problem and requirements
+## Understanding the Problem
 
-A container orchestration system places and runs containerized workloads across a fleet of machines. Users declare a desired state—such as 20 replicas of an API—and the platform continuously works to make observed state match it despite deployments, crashes, maintenance, and changing demand.
+### What is a Container Orchestration System?
+
+A container orchestration system places and runs containerized workloads across a fleet of machines. Users declare a desired state-such as 20 replicas of an API-and the platform continuously works to make observed state match it despite deployments, crashes, maintenance, and changing demand.
 
 The central challenge is not starting a container. It is coordinating millions of independently changing objects while preventing conflicting decisions, isolating tenants, and keeping application traffic healthy during failure and rollout.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create and manage long-running services, batch jobs, and scheduled jobs
 - Place workloads according to resources, policy, topology, and affinity
@@ -26,7 +28,7 @@ The central challenge is not starting a container. It is coordinating millions o
 - Support maintenance, draining, priorities, and preemption
 - Expose status, events, logs, and operational diagnostics
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Manage 100,000 nodes and ten million running containers
 - Keep the control plane available across node and zone failures
@@ -39,7 +41,18 @@ The central challenge is not starting a container. It is coordinating millions o
 
 The orchestration system manages infrastructure state. It does not make a poorly designed application stateless, highly available, or safe to terminate.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the container orchestration system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100,000 nodes, 100 containers per node on average, and continuous status updates from every node.
 
@@ -80,7 +93,7 @@ Every object has metadata, desired specification, observed status, generation, a
 
 Clients use idempotent create-or-update operations and optimistic concurrency. A resource version prevents two actors from silently overwriting each other.
 
-## High-level architecture
+## High-Level Design
 
 The control plane stores desired state and runs independent reconciliation loops. Node agents execute assigned work. Application traffic does not pass through the control plane.
 
@@ -102,6 +115,11 @@ flowchart LR
 API servers are stateless and horizontally scaled. The state store uses a strongly consistent replicated log. Schedulers and controllers are replicated but use leader election or partition ownership to avoid conflicting work.
 
 Node agents keep containers running from their last assignment during a temporary control-plane outage.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Resource model and ownership
 
@@ -199,7 +217,7 @@ Track extended resources such as GPUs as discrete devices with topology constrai
 
 ## Bin packing and fragmentation
 
-Packing workloads tightly reduces cost but can leave unusable resource fragments—for example, CPU on one node and memory on another.
+Packing workloads tightly reduces cost but can leave unusable resource fragments-for example, CPU on one node and memory on another.
 
 Score multiple resource dimensions and dominant-resource fit. Maintain headroom for system processes, rolling deployments, and local failure recovery.
 
@@ -329,7 +347,7 @@ flowchart LR
 
 Readiness gates prevent traffic from reaching an unready version. Minimum-ready duration avoids counting a briefly healthy process as stable.
 
-Progress deadlines detect stalled rollouts. Automated rollback should use application health, error rates, and explicit policy—not container readiness alone.
+Progress deadlines detect stalled rollouts. Automated rollback should use application health, error rates, and explicit policy-not container readiness alone.
 
 Keep rollout state durable and idempotent. Controller restarts must continue from actual replica counts rather than restarting the deployment.
 
@@ -465,7 +483,7 @@ Synthetic workloads continuously test scheduling, networking, storage, service d
 
 Operational changes such as node drains, policy overrides, and control-plane failovers require identity, reason, and audit evidence.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Declarative convergence vs imperative speed
 

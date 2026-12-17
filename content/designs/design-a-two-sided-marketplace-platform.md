@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1B listings · 500M users · 10M orders/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Two-Sided Marketplace Platform?
 
 A two-sided marketplace lets independent sellers list goods or services and lets buyers discover, purchase, receive, and review them. The platform coordinates catalog quality, price negotiation, inventory, payments, fulfillment, payouts, trust, disputes, and policy enforcement.
 
 The difficult part is that the platform does not control either side. Listings can be inaccurate, inventory may exist in only one unit, buyers and sellers may behave fraudulently, payment can succeed while fulfillment fails, and marketplace policy varies by item category and region.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Onboard and verify buyers and sellers
 - Create, review, publish, pause, and remove listings
@@ -30,7 +32,7 @@ The difficult part is that the platform does not control either side. Listings c
 - Collect trusted reviews after completed transactions
 - Detect fraud, prohibited content, and policy abuse
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Store one billion active and historical listings
 - Support 500 million users and ten million orders per day
@@ -41,7 +43,18 @@ The difficult part is that the platform does not control either side. Listings c
 - Preserve complete order and money movement history
 - Degrade discovery without compromising transaction correctness
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the two-sided marketplace platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one billion listings, ten images per listing, one hundred million daily active users, and ten million daily orders.
 
@@ -57,7 +70,7 @@ Assume one billion listings, ten images per listing, one hundred million daily a
 
 Discovery is read-heavy and eventually consistent. Inventory, orders, payments, and payouts require stronger correctness guarantees.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 Listing {
@@ -85,7 +98,7 @@ LedgerEntry {
 
 Listings describe seller intent; orders freeze the purchased title, price, attributes, policy, and item snapshot. Editing a listing after sale must not rewrite the order contract.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -109,6 +122,11 @@ flowchart LR
 ```
 
 Search and recommendations consume marketplace events asynchronously. Checkout uses authoritative listing, inventory, risk, payment, and policy services directly.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Seller onboarding
 
@@ -570,7 +588,7 @@ Track:
 
 Useful SLOs include 99.99% checkout-saga availability, zero confirmed oversells for unique listings, and all balanced ledger batches verified before seller funds become payable.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -593,7 +611,7 @@ Useful SLOs include 99.99% checkout-saga availability, zero confirmed oversells 
 
 Start with correct inventory and money movement. A marketplace can improve discovery gradually, but overselling scarce items or paying the wrong seller destroys trust quickly.
 
-## Final design
+## Final Design Recap
 
 Store authoritative versioned listings and publish their changes into eventually consistent search and recommendation indexes. Keep inventory behind a strongly consistent per-listing authority, then coordinate reservation, policy checks, payment authorization, order creation, and inventory commit through an idempotent checkout saga. Freeze listing, price, fee, tax, and policy snapshots into each order. Represent every charge, fee, refund, reserve, and payout in a balanced immutable ledger, and move orders through explicit fulfillment, return, and dispute state machines.
 

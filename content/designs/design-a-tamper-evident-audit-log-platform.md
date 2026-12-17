@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100B events/day · 10K tenants · 10-year retention
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Tamper-Evident Audit Log Platform?
 
 An audit log platform records who did what, to which resource, from where, and with what result. Security teams use it to investigate incidents, customers use it to review administrative activity, and compliance teams use it to demonstrate that sensitive operations were controlled.
 
 The difficult part is preserving trustworthy evidence when producers fail, clocks disagree, schemas evolve, and privileged insiders may be part of the threat model. An audit system must detect deletion and modification, restrict access to sensitive records, and remain useful across years of retention.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Accept audit events from applications, infrastructure, and control planes
 - Validate identity, tenant, schema, and event provenance
@@ -29,7 +31,7 @@ The difficult part is preserving trustworthy evidence when producers fail, clock
 - Redact or tokenize sensitive fields without weakening integrity
 - Monitor producer coverage and event-delivery health
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Ingest 100 billion events per day with large regional bursts
 - Acknowledge durable events within 100 milliseconds at p99
@@ -42,7 +44,18 @@ The difficult part is preserving trustworthy evidence when producers fail, clock
 
 Audit logs show recorded activity. They cannot prove that an uninstrumented action never happened, so producer coverage is itself a monitored control.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the tamper-evident audit log platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 billion events per day, one kilobyte compressed per canonical event including indexes, and hot search for 90 days.
 
@@ -95,7 +108,7 @@ Use explicit actor, action, resource, and result fields rather than burying impo
 
 Producer time and ingestion time serve different purposes. Preserve both and record clock-skew estimates; never silently replace one with the other.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -116,6 +129,11 @@ flowchart LR
 ```
 
 The ingestion, archive, search, and proof paths are separated. Search can be rebuilt from immutable records, and a search outage never blocks durable evidence capture.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Producer contract
 
@@ -400,7 +418,7 @@ Design against:
 
 Use workload identity, tenant-scoped authorization, append-only storage, independent root anchoring, hardware-backed signing keys, dual control, and immutable meta-auditing. Key rotation retains old public verification keys and records their validity intervals.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -424,7 +442,7 @@ Use workload identity, tenant-scoped authorization, append-only storage, indepen
 
 Begin with complete capture for a small set of critical actions. A sophisticated integrity ledger cannot compensate for an authorization change that was never instrumented.
 
-## Final design
+## Final Design Recap
 
 Use authenticated regional gateways to append schema-validated events to a replicated durable log, with transactional producer outboxes preventing gaps between business changes and evidence. Preserve signed producer envelopes and canonical records in retention-locked object storage. Hash records into partitioned Merkle trees, sign roots with hardware-protected keys, and anchor them in an independent trust domain. Build tenant-partitioned search as a disposable derived index, authorize every query and export, and record audit-platform access in a separate meta-audit stream. Track producer sequences and heartbeats so missing evidence becomes a visible incident rather than an assumption.
 

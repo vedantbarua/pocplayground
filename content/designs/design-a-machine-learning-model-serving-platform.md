@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 2M predictions/second · 100K model versions
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Machine Learning Model Serving Platform?
 
 A model serving platform turns trained models into reliable prediction APIs. It loads versioned artifacts, retrieves features, schedules inference on CPUs or accelerators, scales with demand, and records enough context to monitor quality and reproduce decisions.
 
 Model serving differs from ordinary application hosting. Artifacts can be tens or hundreds of gigabytes, accelerators are scarce, batching changes latency and throughput, and a technically healthy model can still produce harmful results because inputs or real-world behavior drifted.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Register immutable model versions and their metadata
 - Deploy models to online and asynchronous endpoints
@@ -27,7 +29,7 @@ Model serving differs from ordinary application hosting. Artifacts can be tens o
 - Capture prediction logs and delayed outcomes
 - Monitor performance, drift, bias, and business quality
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Serve up to two million predictions per second
 - Meet endpoint-specific latency objectives as low as 50 milliseconds
@@ -40,7 +42,18 @@ Model serving differs from ordinary application hosting. Artifacts can be tens o
 
 The platform makes model execution reliable. It does not guarantee that a model is correct, fair, or suitable for a product; those remain shared responsibilities of model owners and governance processes.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the machine learning model serving platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100,000 registered model versions, 10,000 active endpoints, and two million peak online requests per second.
 
@@ -94,7 +107,7 @@ Promotion records actor, reason, evaluation results, dataset lineage, and policy
 
 Separate permissions for registering, approving, deploying, and overriding safeguards. High-risk models may require independent review.
 
-## High-level architecture
+## High-Level Design
 
 The control plane manages artifacts and deployment intent. Regional data planes execute predictions without a synchronous dependency on the global control plane.
 
@@ -116,6 +129,11 @@ flowchart LR
 ```
 
 Deployment snapshots are signed, versioned, and atomically applied. Existing endpoints continue operating from the last valid snapshot if the control plane is unavailable.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Deployment API
 
@@ -291,7 +309,7 @@ Cancellation must free cache promptly when a client disconnects or reaches its l
 
 The router resolves endpoint alias, experiment assignment, model version, and compatible replica pool.
 
-Choose replicas using outstanding work, estimated completion time, model residency, device memory pressure, and zone locality—not simple round robin.
+Choose replicas using outstanding work, estimated completion time, model residency, device memory pressure, and zone locality-not simple round robin.
 
 ```mermaid
 flowchart LR
@@ -337,7 +355,7 @@ Reduce it through:
 
 Track each phase separately. A fast download does not help when device compilation dominates.
 
-Evict models using a cost-aware policy that considers recent use, reload time, artifact size, minimum capacity, and next predicted demand—not least-recently-used alone.
+Evict models using a cost-aware policy that considers recent use, reload time, artifact size, minimum capacity, and next predicted demand-not least-recently-used alone.
 
 ## Canary deployment
 
@@ -564,9 +582,9 @@ Track:
 
 Synthetic requests with known outputs validate each endpoint, model version, region, runtime, and fallback path.
 
-Operational actions—rollback, disable endpoint, cap traffic, pin replicas, or activate fallback—require authorization, reason, and audit evidence.
+Operational actions-rollback, disable endpoint, cap traffic, pin replicas, or activate fallback-require authorization, reason, and audit evidence.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Dedicated vs shared replicas
 

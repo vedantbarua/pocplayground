@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "format:designs": "node scripts/normalize-design-docs.mjs",
+    "audit:designs": "node scripts/audit-design-docs.mjs",
+    "audit:mermaid": "node scripts/audit-mermaid.mjs"
   },
   "dependencies": {
     "gray-matter": "^4.0.3",

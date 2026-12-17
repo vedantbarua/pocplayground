@@ -8,13 +8,15 @@ readTime: 15 min read
 scale: 10M users/on-sale · 100K purchases/minute
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an Online Ticket Booking System?
 
 An online ticketing system publishes events, displays seat availability, temporarily holds inventory during checkout, accepts payment, and issues tickets. Demand is unusually bursty: millions of users may arrive at the same instant for a small fixed inventory.
 
 The core invariant is strict: one seat can belong to at most one completed order. Availability displays may be slightly stale, but reservation and purchase state cannot oversell.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Browse events, dates, venues, prices, and seat maps
 - Search for available seats or request best available
@@ -25,7 +27,7 @@ The core invariant is strict: one seat can belong to at most one completed order
 - Support cancellation, refund, and ticket transfer policies
 - Handle general-admission inventory as well as assigned seats
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Prevent overselling under concurrent requests
 - Survive traffic spikes several orders of magnitude above normal
@@ -37,7 +39,18 @@ The core invariant is strict: one seat can belong to at most one completed order
 
 Event discovery recommendations, resale marketplaces, venue access hardware, and dynamic pricing models are adjacent systems.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the online ticket booking system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume a major on-sale attracts 10 million waiting users, 500,000 concurrent active buyers, and 100,000 successful purchases per minute across the platform.
 
@@ -89,7 +102,7 @@ Idempotency-Key: session81-order-1
 
 Retries return the original result. The server, not the browser clock, determines whether a hold is still valid.
 
-## High-level architecture
+## High-Level Design
 
 The read path serves catalogs and seat views through caches. The transactional path owns inventory, holds, orders, and payment orchestration.
 
@@ -113,6 +126,11 @@ flowchart LR
 Inventory is partitioned by event or performance. One event’s seats and holds live in one ownership domain so atomic reservation does not span unrelated shards.
 
 Static venue layouts, images, terms, and event details remain outside the transactional database and can be cached globally.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Event and inventory model
 
@@ -408,7 +426,7 @@ Avoid exposing buyer identity through seat maps, ticket URLs, or public order id
 
 Ticket signing keys require rotation, hardware-backed protection, and an offline venue recovery process. Revocation must reach scanners before doors open.
 
-## Trade-offs
+## Design Trade-offs
 
 **Pessimistic locking vs. optimistic conditional writes:** locks reduce conflicts but tie up connections and fail badly across long checkouts. Short atomic conditional holds keep user think time outside database locks.
 
@@ -422,4 +440,4 @@ Ticket signing keys require rotation, hardware-backed protection, and an offline
 
 **Immediate payment capture vs. authorize then capture:** immediate capture is simpler but harder to compensate if inventory commit fails. Authorization separates the steps but adds lifecycle and reconciliation complexity.
 
-The central design keeps user think time out of locks and places one short atomic boundary around scarce inventory. Everything else—maps, queues, payment, tickets, and analytics—may be asynchronous, but a seat moves from available to held to sold through one authoritative state machine.
+The central design keeps user think time out of locks and places one short atomic boundary around scarce inventory. Everything else-maps, queues, payment, tickets, and analytics-may be asynchronous, but a seat moves from available to held to sold through one authoritative state machine.

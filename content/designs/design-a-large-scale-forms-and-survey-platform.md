@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100M forms · 10B responses/day · 5M submissions/second peak
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Large-Scale Forms and Survey Platform?
 
 A forms and survey platform lets creators design questionnaires, registration forms, applications, quizzes, and data-collection workflows. Respondents open a public or authenticated link, navigate conditional questions, upload files, save drafts, and submit reliable responses.
 
 The difficult part is preserving meaning while forms evolve. Responses must stay tied to the exact schema and logic shown, popular forms can receive millions of submissions in minutes, public endpoints attract bots and abuse, and analytics must not expose sensitive individual answers.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Build forms with typed questions, sections, validation, and themes
 - Collaborate on drafts with roles and version history
@@ -29,7 +31,7 @@ The difficult part is preserving meaning while forms evolve. Responses must stay
 - Search, filter, analyze, and export responses
 - Apply retention, deletion, redaction, and regional policy
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Store 100 million forms and ingest ten billion responses per day
 - Absorb five million submissions per second during major events
@@ -40,7 +42,18 @@ The difficult part is preserving meaning while forms evolve. Responses must stay
 - Protect public collection endpoints from automated abuse
 - Make every submission outcome idempotent and auditable
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the large-scale forms and survey platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 million forms, 100 questions per form, ten billion daily responses, and one kilobyte of compressed structured answers per response before files.
 
@@ -55,7 +68,7 @@ Assume 100 million forms, 100 questions per form, ten billion daily responses, a
 
 Published form delivery is cacheable and globally distributed. Submission admission and durable storage are the critical write path.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 Form {
@@ -101,7 +114,7 @@ stateDiagram-v2
 
 Publishing creates an immutable version. New edits return to a draft branch and do not affect respondents already using the previous version unless a defined migration policy applies.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -123,6 +136,11 @@ flowchart LR
 ```
 
 The submission gateway acknowledges only after durable acceptance. Response projection, analytics, notifications, and external integrations can recover asynchronously.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Authoring model
 
@@ -158,7 +176,7 @@ flowchart LR
   Collab --> Presence[Ephemeral Presence]
 ```
 
-Operational transformation or CRDT-style merging can handle independent text and block edits. Semantic conflicts—such as two people changing the same answer option meaning—still require explicit review.
+Operational transformation or CRDT-style merging can handle independent text and block edits. Semantic conflicts-such as two people changing the same answer option meaning-still require explicit review.
 
 Draft history records actor, operation, timestamp, and resulting version. Restore creates a new draft version instead of deleting later history.
 
@@ -556,7 +574,7 @@ Track:
 
 Useful SLOs include 99.99% public-form availability, 99.99% durable submission acceptance for valid eligible responses, and zero responses interpreted against a form version other than the one recorded at submission.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -579,7 +597,7 @@ Useful SLOs include 99.99% public-form availability, 99.99% durable submission a
 
 Start with immutable publication and durable idempotent submission. Everything else depends on knowing exactly which questions a respondent saw and whether their answer was accepted once.
 
-## Final design
+## Final Design Recap
 
 Author forms as structured collaborative drafts, compile their branching logic into a deterministic graph, and publish immutable hashed versions to a global CDN. Start each respondent with a session pinned to one version, autosave answer operations idempotently, and re-evaluate final visibility and validation on the server. Reserve strict quotas before appending a frozen response envelope to a durable regional log, then project operational views, analytics, notifications, search, and exports asynchronously.
 

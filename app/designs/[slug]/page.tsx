@@ -45,7 +45,7 @@ export default async function DesignPage({ params }: { params: Promise<{ slug: s
           <footer><time>{doc.date}</time><span>{doc.readTime}</span><span>{doc.scale}</span></footer>
         </header>
         <div className="article-body">
-          <aside><p>On this page</p>{doc.headings.map((heading, index) => <a href={`#${heading.id}`} key={heading.id}>{index + 1}. {heading.label}</a>)}</aside>
+          <aside><p>On this page</p>{doc.headings.map((heading) => <a href={`#${heading.id}`} key={heading.id}>{heading.label}</a>)}</aside>
           <div className="article-sections markdown-content"><ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{doc.content}</ReactMarkdown></div>
         </div>
         <footer className="article-footer"><Link href="/">← Back to archive</Link><span>Published {doc.date}</span></footer>

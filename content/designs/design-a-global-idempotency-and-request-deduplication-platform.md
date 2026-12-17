@@ -8,7 +8,9 @@ readTime: 16 min read
 scale: 100B operations/day · 10M decisions/second · trillions of retained deduplication records
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Global Idempotency and Request Deduplication Platform?
 
 Distributed systems retry. Clients lose responses, load balancers time out, workers crash after committing, queues redeliver, and operators replay batches. A retry is necessary for availability, but repeating a non-idempotent operation can charge a card twice, create duplicate orders, send several emails, or allocate the same logical resource more than once.
 
@@ -16,7 +18,7 @@ An idempotency platform gives repeated attempts for one logical operation a sing
 
 The difficult boundary is the side effect itself. Recording “done” before the business transaction can lose work; recording it afterward can duplicate work after a crash. The platform must integrate atomically with local state or use a durable workflow when the effect spans systems.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Accept caller-supplied idempotency keys scoped to an operation
 - Reject reuse of one key with a different request
@@ -31,7 +33,7 @@ The difficult boundary is the side effect itself. Recording “done” before th
 - Explain whether a response was executed, joined, or replayed
 - Reconcile idempotency state with business state after failures
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Decision latency below 10 milliseconds at p99 regionally
 - At least 99.99% availability
@@ -40,6 +42,17 @@ The difficult boundary is the side effect itself. Recording “done” before th
 - No duplicate committed effect within the documented boundary
 - Bounded storage through expiry and compaction
 - Protection against high-cardinality key abuse and hot keys
+
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the global idempotency and request deduplication platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
 
 ## Idempotency is not exactly-once delivery
 
@@ -69,7 +82,7 @@ Repeated attempts must match the stored fingerprint. Reusing a key with differen
 
 Canonicalization is versioned. It excludes transport-only fields such as trace IDs while including every input that changes the effect.
 
-## Capacity estimation
+## Back-of-the-Envelope Estimation
 
 Assume:
 
@@ -82,7 +95,7 @@ Assume:
 
 At 100 billion records per day, 30 days yields three trillion records and roughly 3 PB before replication. Large response bodies cannot live inline. They are compressed, stored in object storage, or reconstructed from business state.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -99,7 +112,12 @@ flowchart LR
 
 The gateway validates scope and fingerprints. Operation shards serialize claims for each key. Applications execute effects and atomically commit an outcome where possible. A cache accelerates completed replays but never decides ownership independently.
 
-## Core data model
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
+
+## Defining the Core Entities
 
 ```text
 IdempotencyRecord {
@@ -373,7 +391,7 @@ Keys should be random and contain no email, account number, or personal data. Fi
 
 Response data follows the underlying resource's retention and deletion policy. The record can retain a minimal nonpersonal duplicate marker after sensitive response content is removed.
 
-## API contract
+## API or System Interface
 
 Typical request headers or RPC metadata include:
 
@@ -491,7 +509,7 @@ Metrics use hashed scope buckets and operation classes rather than raw keys.
 - 99.9% of abandoned claims recover within the operation-specific objective
 - 100% of ambiguous external outcomes enter reconciliation rather than automatic blind retry
 
-## Important tradeoffs
+## Design Trade-offs
 
 ### Central service versus local transaction
 
@@ -525,8 +543,8 @@ Executing when idempotency state is unavailable preserves availability but risks
 4. Add home-region ownership, disaster-recovery fencing, event inboxes, and reconciliation adapters.
 5. Mature with automatic contract validation, ambiguity workflows, adaptive retention, and organization-wide duplicate-risk audits.
 
-## Final design
+## Final Design Recap
 
 The platform assigns one scoped operation identity to every retryable effect. A strongly consistent home-region shard atomically claims the key, validates its request fingerprint, and issues a fenced execution epoch. Concurrent attempts either join the owner, poll a stable operation resource, or replay the committed outcome. Completed state and safe response metadata remain available for a documented duplicate window.
 
-Correctness ultimately lives at the side-effect boundary. Business writes and final idempotency markers commit in one local transaction where possible; asynchronous work uses inboxes, outboxes, and downstream keys. External calls with uncertain outcomes become explicit ambiguous operations for reconciliation, never blind retries. Regional ownership avoids split execution, retention bounds storage, and keyed fingerprints prevent one key from representing different work. The result does not promise magical exactly-once networking—it provides a concrete once-only business effect wherever the underlying system exposes a boundary that can actually be made atomic.
+Correctness ultimately lives at the side-effect boundary. Business writes and final idempotency markers commit in one local transaction where possible; asynchronous work uses inboxes, outboxes, and downstream keys. External calls with uncertain outcomes become explicit ambiguous operations for reconciliation, never blind retries. Regional ownership avoids split execution, retention bounds storage, and keyed fingerprints prevent one key from representing different work. The result does not promise magical exactly-once networking-it provides a concrete once-only business effect wherever the underlying system exposes a boundary that can actually be made atomic.

@@ -8,11 +8,13 @@ readTime: 12 min read
 scale: 5M requests/second · 20 TB working set
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Cache?
 
 A distributed cache keeps frequently accessed data in memory across many machines. It reduces database load and gives applications predictable low-latency reads even when traffic grows beyond one server.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Read a value by key
 - Write a value with an optional time-to-live
@@ -21,7 +23,7 @@ A distributed cache keeps frequently accessed data in memory across many machine
 - Scale capacity by adding nodes
 - Expose hit rate, memory use, and eviction metrics
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Complete normal reads and writes in under 5 milliseconds at the 99th percentile
 - Sustain millions of operations per second
@@ -31,7 +33,18 @@ A distributed cache keeps frequently accessed data in memory across many machine
 
 The cache is not the durable source of truth. Losing cached data may reduce performance, but must not corrupt the underlying application state.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed cache. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume a peak of **5 million operations per second**, a 10:1 read-to-write ratio, and a **20 TB** working set. Average values are 1 KB.
 
@@ -45,7 +58,7 @@ Assume a peak of **5 million operations per second**, a 10:1 read-to-write ratio
 
 If one cache node safely provides 100,000 operations per second and 128 GB of usable memory, throughput needs roughly 50 nodes while capacity needs roughly 407 nodes. Capacity dominates, so a production cluster might begin near 450 nodes to preserve failure headroom.
 
-## API design
+## API or System Interface
 
 The client library exposes a small key-value interface and hides routing, retries, serialization, and topology updates.
 
@@ -61,7 +74,7 @@ Keys should include a namespace and stable identifier, such as `profile:v3:user_
 
 Large values increase network cost, block event loops, and create uneven memory use. Enforce a maximum item size and store large objects in durable blob storage instead.
 
-## High-level architecture
+## High-Level Design
 
 Applications use a cache client that knows the current node topology. The client hashes each key and sends the operation directly to the appropriate cache node, avoiding a central routing bottleneck.
 
@@ -82,6 +95,11 @@ flowchart LR
 ```
 
 The topology service tracks healthy nodes and shard ownership. It is not involved in normal reads or writes. Clients cache its routing table and refresh when membership changes or a node reports that it no longer owns a key.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Sharding with consistent hashing
 
@@ -198,7 +216,7 @@ Negative caching stores “not found” results for a short time. This protects 
 
 A viral item can overload one shard even when total cluster traffic is safe. Detect hot keys from per-key sampling and node-level skew.
 
-For read-only values, replicate a hot key to several nodes and add a secondary hash—such as the caller ID—to distribute reads among copies. Near-cache entries inside application processes can absorb even more traffic, with a short TTL to bound staleness.
+For read-only values, replicate a hot key to several nodes and add a secondary hash-such as the caller ID-to distribute reads among copies. Near-cache entries inside application processes can absorb even more traffic, with a short TTL to bound staleness.
 
 Hot writable counters are harder because replicas require coordination. Shard one logical counter into multiple partial counters and aggregate them when exact, immediate totals are unnecessary.
 
@@ -230,7 +248,7 @@ The global hit rate can hide serious problems. Monitor hit rate by service, name
 
 A falling hit rate may be healthy after a deployment changes key versions. A stable hit rate can still hide one overloaded shard. Dashboards need both product-level and node-level views.
 
-## Trade-offs
+## Design Trade-offs
 
 **Client-side vs. proxy routing:** clients remove a network hop and central bottleneck but require topology logic in every supported language. A proxy simplifies clients at the cost of another service tier.
 

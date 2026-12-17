@@ -8,13 +8,15 @@ readTime: 15 min read
 scale: 500M users · 1M recommendations/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Recommendation System?
 
 A recommendation system chooses a small set of useful items for each user from a catalog containing millions or billions of candidates. Examples include videos, products, articles, music, and people to follow.
 
 The serving problem is not “score every item.” It is to retrieve a manageable candidate set quickly, rank it with richer context, apply product and safety constraints, and learn from delayed, biased feedback.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Generate personalized candidate items
 - Rank candidates for the current user and context
@@ -25,7 +27,7 @@ The serving problem is not “score every item.” It is to retrieve a manageabl
 - Run controlled model experiments
 - Explain or label recommendations where required
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Serve up to one million recommendation requests per second
 - Respond within 200 milliseconds at the 99th percentile
@@ -37,7 +39,18 @@ The serving problem is not “score every item.” It is to retrieve a manageabl
 
 The surrounding page layout, advertising auction, and content-hosting systems are separate. This design produces an ordered list of eligible item IDs plus scores and explanations.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the recommendation system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 500 million daily users, 50 recommendation requests per user per day, and 100 candidates returned per request.
 
@@ -87,7 +100,7 @@ The request ID travels with impression and engagement events. It ties outcomes t
 
 Scores are internal and not comparable across model versions unless explicitly calibrated. Callers should preserve order rather than re-sorting raw scores.
 
-## High-level architecture
+## High-Level Design
 
 The system has offline and online paths. Offline pipelines build datasets, embeddings, indexes, and models. The online path retrieves candidates, loads features, scores, reranks, and returns within a strict deadline.
 
@@ -111,6 +124,11 @@ flowchart LR
 ```
 
 Models and indexes are immutable versioned artifacts. Serving nodes load and validate new versions before switching atomically, making rollback fast.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Event collection
 
@@ -227,7 +245,7 @@ utility = w1 × P(meaningful engagement)
         - w4 × repetition_penalty
 ```
 
-Weights reflect product goals and require governance. Optimizing one proxy—clicks, watch time, or purchases—can create low-quality or harmful behavior.
+Weights reflect product goals and require governance. Optimizing one proxy-clicks, watch time, or purchases-can create low-quality or harmful behavior.
 
 ## Reranking and constraints
 
@@ -396,7 +414,7 @@ Model artifacts pass offline validation, shadow traffic, canary deployment, and 
 
 Maintain lineage from training data and feature definitions through code, model, index, and serving configuration. Reproducing a recommendation requires knowing every version involved.
 
-## Trade-offs
+## Design Trade-offs
 
 **Batch vs. streaming features:** batch pipelines are stable and reproducible. Streaming features improve freshness but add ordering, replay, and skew complexity.
 
@@ -412,4 +430,4 @@ Maintain lineage from training data and feature definitions through code, model,
 
 **Exploration vs. short-term experience:** exploration gathers unbiased evidence and helps new items, but some recommendations will be less certain.
 
-The central design moves from broad, diverse retrieval to progressively richer ranking under a strict deadline. A resilient recommendation system is not one model—it is a versioned pipeline with fallback sources, consistent features, policy boundaries, and feedback controls.
+The central design moves from broad, diverse retrieval to progressively richer ranking under a strict deadline. A resilient recommendation system is not one model-it is a versioned pipeline with fallback sources, consistent features, policy boundaries, and feedback controls.
