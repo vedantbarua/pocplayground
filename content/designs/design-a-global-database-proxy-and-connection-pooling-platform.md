@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10M clients · 100M queries/second · millions of database endpoints
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Global Database Proxy and Connection Pooling Platform?
 
 A database proxy sits between applications and database servers. It absorbs large numbers of short-lived client connections, reuses a smaller set of expensive backend sessions, authenticates workloads, discovers topology, routes queries, enforces limits, and keeps database failover details away from application code.
 
 The difficult part is preserving database semantics. Sessions can contain transactions, prepared statements, temporary tables, advisory locks, variables, cursors, and authentication state. A proxy that moves such work between backend connections incorrectly can return wrong results even while appearing highly available.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Accept native database protocols from applications and tools
 - Authenticate workload identity and map it to database authorization
@@ -27,7 +29,7 @@ The difficult part is preserving database semantics. Sessions can contain transa
 - Drain connections during maintenance and failover
 - Expose query, pool, route, and health telemetry without leaking sensitive values
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support ten million concurrent clients and one hundred million queries per second
 - Add less than one millisecond p99 proxy latency within a region for common queries
@@ -38,7 +40,18 @@ The difficult part is preserving database semantics. Sessions can contain transa
 - Bound memory, queues, and backend connection use
 - Make routing and failover decisions explainable
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the global database proxy and connection pooling platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume ten million frontend connections, one hundred million queries per second, and one million distinct database endpoints. Most clients are idle or bursty, while backend connections consume meaningful memory and process resources.
 
@@ -69,7 +82,7 @@ The proxy should be explicit about what it is and is not responsible for.
 
 The proxy cannot make an eventually consistent replica strongly consistent, and it cannot safely infer business idempotency from SQL text.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 DatabaseService {
@@ -95,7 +108,7 @@ Pool {
 
 Topology epochs fence stale primaries and route updates. Pool keys include every property that changes backend authorization or session behavior.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -116,6 +129,11 @@ flowchart TB
 ```
 
 The control plane defines services, identity policy, routing rules, and limits. Regional proxy fleets make connection and query decisions from signed local state.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Connection lifecycle
 
@@ -452,7 +470,7 @@ The control plane stores service definitions, topology sources, routing policies
 
 Proxy instances use the last verified snapshot during control-plane outages. Snapshots include issue time, expiry, topology epoch, compatibility range, and emergency constraints.
 
-High-risk changes—such as enabling replica reads, changing identity mappings, or raising database connection limits—use staged rollout, health gates, and automatic rollback.
+High-risk changes-such as enabling replica reads, changing identity mappings, or raising database connection limits-use staged rollout, health gates, and automatic rollback.
 
 ## Observability
 
@@ -501,7 +519,7 @@ Suggested objectives include:
 
 Database availability and proxy availability are reported separately. A healthy proxy correctly refusing writes to an unfenced topology is not a proxy outage.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Pool efficiency versus compatibility
 
@@ -531,7 +549,7 @@ Pooling hides one-to-one client-to-backend relationships. Preserve per-request i
 4. Add sharded routing, global regional cells, authoritative failover epochs, and admission automation.
 5. Mature with query-shape controls, adaptive pool sizing, causal replica selection, and verified maintenance orchestration.
 
-## Final design
+## Final Design Recap
 
 The platform separates a global control plane from regional protocol-aware proxy fleets. Workloads authenticate with short-lived identity, local proxies enforce limits and routing policy, and hierarchical pools reuse a bounded number of authenticated database connections. A precise session state machine pins transactions and connection-local state rather than sacrificing correctness for utilization.
 

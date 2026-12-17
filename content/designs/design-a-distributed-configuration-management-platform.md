@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10M workloads · 1B configuration reads/second · 1M updates/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Configuration Management Platform?
 
 A distributed configuration management platform stores operational settings outside application binaries and delivers them to services, jobs, edge nodes, mobile clients, and infrastructure agents. Examples include timeouts, endpoint lists, concurrency limits, retry budgets, logging levels, regional parameters, and policy references.
 
 The difficult part is not key-value storage. A malformed or overly broad configuration update can fail an entire fleet faster than a code deployment. The system must validate changes, control blast radius, preserve atomicity across related values, provide deterministic inheritance, and keep applications running when the control plane is unavailable.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Define typed configuration schemas with validation and ownership
 - Organize configuration by tenant, application, environment, region, and workload
@@ -27,7 +29,7 @@ The difficult part is not key-value storage. A malformed or overly broad configu
 - Pause, roll back, expire, and audit changes
 - Reference secrets without storing secret values in ordinary configuration
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Serve one billion local configuration reads per second across clients
 - Distribute urgent updates to connected workloads within seconds
@@ -38,7 +40,18 @@ The difficult part is not key-value storage. A malformed or overly broad configu
 - Bound the blast radius of bad changes
 - Support disconnected and intermittently connected workloads
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed configuration management platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume ten million active workloads, one million published changes per day, and an average effective snapshot of 100 KB per workload class.
 
@@ -93,7 +106,7 @@ Configuration, feature flags, and secrets overlap but have different safety prop
 
 Configuration may contain a secret reference such as `secret://payments/api-key`, but never the decrypted secret. The client resolves it through an independently authorized secrets channel.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -115,6 +128,11 @@ flowchart TB
 ```
 
 The control plane creates and releases immutable snapshots. Regional data planes distribute those snapshots. Applications read from local memory so a control-plane outage does not enter the request path.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Schema and type system
 
@@ -242,7 +260,7 @@ Clients never consume mutable draft state. Publication points only to a compiled
 
 ## Rollout orchestration
 
-A rollout maps one immutable snapshot to target cohorts over time. Cohorts may be based on region, cluster, workload identity, or a stable hash—not arbitrary request-level users, which belong in a feature-flag system.
+A rollout maps one immutable snapshot to target cohorts over time. Cohorts may be based on region, cluster, workload identity, or a stable hash-not arbitrary request-level users, which belong in a feature-flag system.
 
 ```mermaid
 flowchart TD
@@ -402,7 +420,7 @@ Authorization separates schema ownership, value editing, release approval, envir
 
 Namespace every revision, snapshot reference, cache entry, stream, and audit event by tenant. Content-addressed storage may deduplicate physical bytes only when encryption and access controls prevent cross-tenant existence leaks.
 
-Sensitive configuration metadata—such as private endpoint names or policy structure—may itself require encryption and restricted observability.
+Sensitive configuration metadata-such as private endpoint names or policy structure-may itself require encryption and restricted observability.
 
 ## Security
 
@@ -453,7 +471,7 @@ Suggested objectives include 99.99% control-plane availability, 99.999% local re
 
 Adoption is measured against healthy, eligible clients. Counting terminated or disconnected workloads as pending forever makes rollout state meaningless.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Push versus pull
 
@@ -483,7 +501,7 @@ Deep, arbitrary inheritance can model any organization and makes effective value
 4. Expand into regional distribution cells, atomic multi-namespace transactions, and emergency overrides.
 5. Mature with semantic validation, fleet simulation, configuration expiry, and automated ownership governance.
 
-## Final design
+## Final Design Recap
 
 The platform separates a strongly controlled authoring plane from a highly available distribution plane. Schemas and deterministic inheritance compile into signed, content-addressed snapshots. Release orchestration exposes those immutable snapshots to progressively larger workload cohorts while monitoring adoption and service health.
 

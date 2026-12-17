@@ -8,11 +8,13 @@ readTime: 13 min read
 scale: 500M jobs/day · 10M scheduled timers
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Job Scheduler?
 
 A distributed job scheduler accepts work that should run now or in the future, assigns it to workers, and tracks the result. Examples include generating reports, sending scheduled emails, resizing uploads, billing subscriptions, and running nightly data pipelines.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Submit a job for immediate or future execution
 - Define recurring schedules
@@ -21,7 +23,7 @@ A distributed job scheduler accepts work that should run now or in the future, a
 - Limit concurrency by queue, tenant, or job type
 - Inspect status, attempts, timing, and failure details
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Sustain 500 million job executions per day
 - Start 99% of due jobs within five seconds of their scheduled time
@@ -32,7 +34,18 @@ A distributed job scheduler accepts work that should run now or in the future, a
 
 Arbitrary workflow dependencies, interactive compute, and hard real-time deadlines are outside the first version. A workflow engine can build on top of the scheduler later.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed job scheduler. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Five hundred million executions per day average roughly **5,800 jobs per second**. Provisioning for ten times the average gives a peak of about **60,000 starts per second**.
 
@@ -94,7 +107,7 @@ stateDiagram-v2
 
 Persist state transitions with timestamps, attempt numbers, and worker identifiers. This execution history is essential when operators investigate late, duplicated, or failed work.
 
-## High-level architecture
+## High-Level Design
 
 The durable job store is the source of truth. Scheduler shards scan due time ranges and publish job IDs to ready queues. Workers lease jobs, execute handlers, and commit outcomes.
 
@@ -114,6 +127,11 @@ flowchart LR
 
 Separating scheduled timers from ready queues solves two different access patterns. The timer layer answers “what becomes due next?” The ready layer buffers executable work and supports high-throughput worker consumption.
 
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
+
 ## Storing and finding timers
 
 A database index on `run_at` works at modest scale, but many scheduler instances polling the same earliest rows create lock contention. Partition timers by a coarse time bucket and a hash shard.
@@ -127,7 +145,7 @@ Each scheduler owns a set of timer shards and reads only a short look-ahead wind
 
 Near-term timers can be loaded into an in-memory min-heap or hierarchical timing wheel. Far-future jobs remain in durable storage until they enter the look-ahead window. This bounds scheduler memory while avoiding a database query for every second.
 
-A timing wheel groups timers into slots at increasing resolutions—seconds, minutes, hours, and days. As time advances, jobs cascade into finer-grained slots until they become ready.
+A timing wheel groups timers into slots at increasing resolutions-seconds, minutes, hours, and days. As time advances, jobs cascade into finer-grained slots until they become ready.
 
 ## Dispatch and atomicity
 
@@ -276,7 +294,7 @@ Every execution should carry a trace ID from submission through scheduling, queu
 
 Deploy handler changes gradually. Jobs already queued may have an older payload schema, so workers need versioned handlers or a compatibility window. A deployment should never make durable queued work unreadable.
 
-## Trade-offs
+## Design Trade-offs
 
 **Database polling vs. timer service:** indexed polling is simple and sufficient at smaller scale. Dedicated timer partitions and wheels reduce database pressure but introduce ownership and recovery complexity.
 

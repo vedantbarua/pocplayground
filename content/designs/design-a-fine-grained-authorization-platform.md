@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10T relationships · 100M checks/second · millions of tenants
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Fine-Grained Authorization Platform?
 
 A fine-grained authorization platform answers questions such as “Can user 42 edit document 7?”, “Which projects may this service deploy to?”, and “Who can view this folder?” It centralizes permission semantics that would otherwise be duplicated across application databases, caches, and services.
 
 The difficult part is combining correctness with scale. Access may flow through groups, folders, organizations, ownership, delegated roles, conditional policy, and object relationships. Permission changes must take effect quickly, list queries must match single-object checks, and a stale cache must not quietly preserve revoked access.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Define versioned object types, relations, and permissions
 - Write and delete relationship tuples atomically
@@ -27,7 +29,7 @@ The difficult part is combining correctness with scale. Access may flow through 
 - Evaluate changes before rollout and migrate authorization models safely
 - Publish change streams for cache invalidation, audit, and application projections
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Store ten trillion relationships and serve one hundred million checks per second
 - Return common authorization checks in under 10 milliseconds at p99 within a region
@@ -38,7 +40,18 @@ The difficult part is combining correctness with scale. Access may flow through 
 - Preserve deterministic decisions for a chosen model and data snapshot
 - Fail safely when required data or policy is unavailable
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the fine-grained authorization platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume millions of tenants, ten trillion live tuples, billions of tuple writes per day, and a heavily read-dominant workload.
 
@@ -116,7 +129,7 @@ The language supports direct relations, union, intersection, exclusion, and trav
 
 Models are immutable versions. A check references an explicit model version or a tenant's atomically published active version.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -137,6 +150,11 @@ flowchart TB
 ```
 
 The control plane validates and publishes models. Regional data planes evaluate requests from locally replicated tuples and compiled policy.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Model compilation and validation
 
@@ -495,7 +513,7 @@ Suggested objectives include 99.999% check availability, p99 common checks below
 
 Correctness probes continuously generate known grants and revocations, then verify check and list behavior across every region.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Central authorization versus embedded logic
 
@@ -525,7 +543,7 @@ Proofs improve debugging and can reveal hidden groups or objects. Keep explanati
 4. Expand to multi-region read cells, conditions, model shadowing, and global revocation.
 5. Mature with precomputed closures, automated complexity analysis, migration simulation, and continuous cross-API correctness probes.
 
-## Final design
+## Final Design Recap
 
 The platform models authorization as immutable typed policy plus versioned relationship tuples. Regional evaluators compile permission expressions into bounded graph plans, read indexed tuples at an explicit snapshot, and memoize repeated subproblems. Reverse indexes and snapshot-aware planning make list queries consistent with individual checks.
 

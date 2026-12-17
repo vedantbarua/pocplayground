@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10M alerts/minute · 1M responders
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an Incident Management Platform?
 
 An incident management platform receives alerts from monitoring systems, determines who is responsible, reliably notifies responders, coordinates active incidents, communicates impact, and preserves a timeline for learning afterward.
 
 The system must work when everything else is failing. Alert storms, regional outages, broken identity providers, unavailable chat tools, and sleeping responders are normal operating conditions. The design prioritizes durable ingestion, independent delivery channels, deterministic escalation, and simple degraded operation.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Ingest alerts from monitoring, security, and application systems
 - Normalize, deduplicate, group, suppress, and correlate alerts
@@ -27,7 +29,7 @@ The system must work when everything else is failing. Alert storms, regional out
 - Generate post-incident reviews and action items
 - Report response performance and operational health
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Accept ten million alerts per minute during a large outage
 - Persist alerts before acknowledging ingestion
@@ -40,7 +42,18 @@ The system must work when everything else is failing. Alert storms, regional out
 
 The platform coordinates response. It does not decide whether an alert is meaningful without input from service owners and monitoring policy.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the incident management platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one million responders, one million services, and ten million peak alerts per minute during correlated infrastructure failure.
 
@@ -69,7 +82,7 @@ The steady state is inexpensive. Correlated failure creates the real capacity re
 
 Alerts can open incidents automatically or remain grouped signals awaiting human promotion. One incident can contain several alert groups.
 
-## High-level architecture
+## High-Level Design
 
 The critical paging path is intentionally small and independent from collaboration features.
 
@@ -89,6 +102,11 @@ flowchart LR
 ```
 
 Chat rooms, dashboards, analytics, and ticket synchronization can fail without stopping page delivery and escalation.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Alert ingestion API
 
@@ -177,7 +195,7 @@ Use rules for deterministic safety and models only as advisory unless confidence
 
 Maintenance windows, dependency suppression, rate controls, and flapping detection reduce noise.
 
-If a database incident is already open, dependent API symptoms can be attached without paging every downstream team—unless their service has distinct customer impact requiring action.
+If a database incident is already open, dependent API symptoms can be attached without paging every downstream team-unless their service has distinct customer impact requiring action.
 
 Suppression never deletes events. It records the reason, controlling incident or window, policy version, and expiry.
 
@@ -370,7 +388,7 @@ The canonical incident timeline remains in the incident platform even if chat hi
 
 Services attach versioned runbooks containing diagnosis steps, safe mitigations, owners, and dependencies.
 
-Automated actions—restart a service, disable a feature, fail over traffic—use a separate workflow engine with least-privilege identity, approval policy, idempotency, and rollback.
+Automated actions-restart a service, disable a feature, fail over traffic-use a separate workflow engine with least-privilege identity, approval policy, idempotency, and rollback.
 
 ```mermaid
 flowchart TD
@@ -572,7 +590,7 @@ Synthetic alerts continuously test ingestion, routing, paging, acknowledgement, 
 
 The platform should page its own operators through an independently tested path, avoiding complete self-dependency.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Aggressive grouping vs missed distinction
 
@@ -594,4 +612,4 @@ Automated remediation shortens incidents but can amplify a bad diagnosis. Scoped
 
 Detailed evidence improves response and learning but can contain secrets and customer data. Structured events, redaction, access policy, and retention are mandatory.
 
-The central principle is to keep the critical path—durable alert, owner resolution, notification, acknowledgement, and escalation—small, deterministic, and independent from optional collaboration systems.
+The central principle is to keep the critical path-durable alert, owner resolution, notification, acknowledgement, and escalation-small, deterministic, and independent from optional collaboration systems.

@@ -8,13 +8,15 @@ readTime: 15 min read
 scale: 10M secrets · 1M reads/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Secrets Management System?
 
 A secrets management system protects credentials that applications need: database passwords, API keys, certificates, signing material, and encryption keys. It replaces secrets embedded in source code, images, configuration files, and long-lived environment variables with controlled retrieval and rotation.
 
 The system is both a high-value target and a critical dependency. A confidentiality failure can compromise every connected service, while an availability failure can prevent deployments or stop applications from refreshing credentials. The design must minimize plaintext exposure without making the entire platform depend on one remote read for every request.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create, read, version, disable, and delete secrets
 - Authorize access by workload, user, environment, and purpose
@@ -27,7 +29,7 @@ The system is both a high-value target and a critical dependency. A confidential
 - Support backup, recovery, and regional failover
 - Detect leaked, stale, or unusually accessed secrets
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support ten million stored secrets and one million reads per second
 - Keep regional reads below 20 milliseconds at the 99th percentile
@@ -40,7 +42,18 @@ The system is both a high-value target and a critical dependency. A confidential
 
 The service protects secrets after onboarding. It cannot make a credential safe if the consuming application prints it, exposes it in an error, or gives it to an untrusted process.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the secrets management system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume ten million secrets, five versions retained per secret, 100,000 active workloads, and one million peak reads per second during deployments or restarts.
 
@@ -72,7 +85,7 @@ A secret version contains encrypted value bytes, creation time, creator, cryptog
 
 Do not infer a value's format from its content. Treat secret values as opaque bytes with a declared content type and strict size limit.
 
-## API design
+## API or System Interface
 
 Administrative writes require a reason and optimistic concurrency.
 
@@ -107,7 +120,7 @@ Authorization: Bearer <short-lived-workload-token>
 
 The response and request body are never logged. Error messages do not reveal whether an unauthorized secret exists.
 
-## High-level architecture
+## High-Level Design
 
 Separate secret administration, cryptographic key operations, regional delivery, dynamic credential brokers, and audit processing.
 
@@ -129,6 +142,11 @@ flowchart LR
 ```
 
 The control plane handles definitions, policies, and rotation workflows. The regional data plane performs high-volume reads and lease operations. Root cryptographic keys remain in a managed key system or hardware security module and are never returned to application code.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Envelope encryption
 
@@ -382,7 +400,7 @@ flowchart TD
   K2[Region B Key Manager] --> R2
 ```
 
-Replication sends ciphertext, wrapped keys, policy, and versions—not plaintext. Regional key-encryption keys limit the blast radius of one cryptographic domain.
+Replication sends ciphertext, wrapped keys, policy, and versions-not plaintext. Regional key-encryption keys limit the blast radius of one cryptographic domain.
 
 During home-region failure, approved replicas continue reads and lease renewal within policy. Secret writes, destructive actions, and rotations may pause until one region is promoted through a controlled failover.
 
@@ -458,7 +476,7 @@ Do not use secret names, user identifiers, or high-cardinality resource IDs as b
 
 Synthetic workloads in every region retrieve test secrets, renew leases, exercise rotation, and verify that denied paths remain denied.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Central retrieval vs local caching
 

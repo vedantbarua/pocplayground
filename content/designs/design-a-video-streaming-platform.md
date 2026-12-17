@@ -8,11 +8,13 @@ readTime: 15 min read
 scale: 100M viewers · 50M hours/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Video Streaming Platform?
 
 A video streaming platform accepts source videos, transforms them into formats suitable for many devices and network conditions, and delivers them with fast startup and minimal buffering. The control plane manages catalogs, rights, and playback authorization. The media plane moves far larger volumes of encoded bytes.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Upload and publish on-demand videos
 - Generate multiple resolutions, bitrates, codecs, audio tracks, and subtitles
@@ -22,7 +24,7 @@ A video streaming platform accepts source videos, transforms them into formats s
 - Enforce geographic, subscription, and licensing restrictions
 - Remove or unpublish content quickly
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Start playback quickly and keep rebuffering low
 - Support tens of millions of simultaneous viewers
@@ -33,7 +35,18 @@ A video streaming platform accepts source videos, transforms them into formats s
 
 Recommendations, comments, advertising auctions, and creator payments are separate systems that consume the catalog and playback events.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the video streaming platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 million daily viewers consuming 30 minutes each, producing **50 million viewing hours per day**. At an average delivered bitrate of 5 Mbps, playback egress is approximately 112 PB per day.
 
@@ -80,7 +93,7 @@ Authorization: Bearer <token>
 
 The service checks entitlements and returns a short-lived manifest URL, DRM license information when needed, subtitle tracks, and a playback-session ID used for analytics.
 
-## High-level architecture
+## High-Level Design
 
 The ingest pipeline operates asynchronously. The playback path is separate and optimized for low latency and cacheability.
 
@@ -101,6 +114,11 @@ flowchart LR
 ```
 
 The source asset, processing jobs, and outputs use stable identifiers. Every pipeline step is idempotent so a retry can reuse completed work rather than generating duplicate renditions.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Ingest and validation
 
@@ -295,7 +313,7 @@ Synthetic players should continuously start, seek, change quality, refresh autho
 
 Canary new encoder versions on a small content slice. Compare visual quality, bitrate, processing cost, and device compatibility before migrating the catalog.
 
-## Trade-offs
+## Design Trade-offs
 
 **Precompute vs. transcode on demand:** precomputing makes playback reliable and cacheable but spends storage and compute on videos that may never be watched. On-demand encoding saves cold-content cost but increases first-play latency.
 

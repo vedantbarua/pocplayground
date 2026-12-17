@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10B active sessions · 100M validations/second · millions of revocations/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Global Session Management Platform?
 
 A session management platform turns a successful authentication into an ongoing, controlled relationship between a user, a device, and an application. It must make ordinary requests fast while preserving the ability to expire, rotate, inspect, and revoke access when risk changes.
 
 The central tension is that validation sits on nearly every authenticated request, but security actions must take effect quickly. A fully stateful lookup on every request is expensive and fragile. A completely stateless token is fast but difficult to revoke. The design combines short-lived signed access tokens with durable server-side refresh and revocation state.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create a session after successful authentication
 - Issue short-lived access tokens and rotating refresh tokens
@@ -28,7 +30,7 @@ The central tension is that validation sits on nearly every authenticated reques
 - React to password changes, account disablement, and elevated risk
 - Record security-relevant lifecycle events without storing secrets
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Validation availability of at least 99.999%
 - Cached validation below 2 milliseconds at p99
@@ -38,13 +40,24 @@ The central tension is that validation sits on nearly every authenticated reques
 - Multi-region operation without a global database call per request
 - Isolation between tenants, applications, and environments
 
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the global session management platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
 ## Scope
 
 The platform begins after primary authentication. Password verification, passkeys, social login, enterprise federation, and account recovery belong to the identity provider. Authorization systems decide whether a valid identity may perform a particular action.
 
 Session management carries authenticated identity and coarse grants between those systems. It does not replace fine-grained authorization, API keys for machines, or transport security.
 
-## Capacity estimation
+## Back-of-the-Envelope Estimation
 
 Assume:
 
@@ -93,7 +106,7 @@ Session {
 
 The access token contains the session ID, principal, tenant, audience, scopes, issue and expiry times, authentication context, and security epoch. It never contains the refresh token or unnecessary personal data.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -110,6 +123,11 @@ flowchart LR
 ```
 
 Regional edges handle creation, refresh, introspection, and revocation. Strongly consistent shards own refresh families and session lifecycle. A change log distributes compact revocation and security-epoch updates to regional caches. Resource servers validate signatures locally and consult nearby state only when required.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Creating a session
 
@@ -500,7 +518,7 @@ Repairs use normal versioned transitions and emit audit events. They do not sile
 
 All token parsers use explicit accepted algorithms and claim schemas. A token's own algorithm declaration never determines what the validator permits.
 
-## Important tradeoffs
+## Design Trade-offs
 
 ### Stateful versus stateless sessions
 
@@ -530,7 +548,7 @@ Device and location history helps detect theft but creates sensitive behavioral 
 4. Add risk-aware policy, fenced regional failover, proof-of-possession, and continuous reconciliation.
 5. Mature with policy simulation, emergency containment workflows, privacy controls, and formal token-validation testing.
 
-## Final design
+## Final Design Recap
 
 The platform keeps frequent validation local while centralizing the security-sensitive transitions that require coordination. Short-lived signed access tokens carry minimal identity and authentication context. Strongly consistent regional shards own session lifecycle and rotating refresh families, ensuring only one refresh generation succeeds and stolen-token reuse revokes the lineage.
 

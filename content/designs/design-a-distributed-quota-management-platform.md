@@ -8,7 +8,9 @@ readTime: 16 min read
 scale: 100B quota keys · 1B decisions/second · millions of policy changes/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Quota Management Platform?
 
 A quota platform determines whether a tenant, project, user, or workload may consume more of a finite resource. Examples include stored bytes, virtual CPUs, concurrent jobs, database connections, model tokens, active devices, and daily exports.
 
@@ -16,7 +18,7 @@ Quota is not the same as rate limiting. A rate limiter controls how quickly oper
 
 The hard part is making fast decisions across regions without losing control of a global budget. Every synchronous global decision would be slow and fragile, while independent regional counters can overspend the same quota.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Define versioned quotas for multiple resource types
 - Support tenant, organization, project, user, and resource scopes
@@ -31,7 +33,7 @@ The hard part is making fast decisions across regions without losing control of 
 - Reconcile observed resource state with accounted usage
 - Expose usage, remaining capacity, and forecasted exhaustion
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Regional decision latency below 10 milliseconds at p99
 - At least 99.99% decision availability
@@ -40,6 +42,17 @@ The hard part is making fast decisions across regions without losing control of 
 - Bounded oversubscription under partitions and failures
 - No underflow, double refund, or duplicate consumption
 - Tenant isolation and auditable administrative changes
+
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed quota management platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
 
 ## Quota semantics
 
@@ -60,7 +73,7 @@ A hard limit rejects consumption when insufficient capacity remains. A soft limi
 
 Quota protects resources and product policy. Billing determines financial charges from authoritative metering. The two may share dimensions, but quota decisions are not invoices and should not silently alter financial records.
 
-## Capacity estimation
+## Back-of-the-Envelope Estimation
 
 Assume:
 
@@ -74,7 +87,7 @@ Assume:
 
 Materialized state is roughly 100 TB before replication and indexes. The dominant challenge is high-cardinality decision traffic and coordination of popular parent quotas, not raw policy storage.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -92,7 +105,12 @@ flowchart LR
 
 The global authority owns each global budget and leases bounded slices to regions. Regional coordinators subdivide slices among local agents. Applications make low-latency decisions against local state and report ordered mutations asynchronously.
 
-## Core data model
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
+
+## Defining the Core Entities
 
 ### Resource definition
 
@@ -446,7 +464,7 @@ Users need more than “quota exceeded.” The API and console show:
 
 Forecasts are advisory. They must not be used as the enforcement counter.
 
-## Important tradeoffs
+## Design Trade-offs
 
 ### Exact global counters versus local availability
 
@@ -480,7 +498,7 @@ Arbitrary policy graphs are expressive but expensive and hard to explain. Compil
 4. Add borrowing, fairness, windowed quotas, append-only accounting, and inventory reconciliation.
 5. Mature with policy simulation, demand forecasting, automated lease sizing, and cross-resource capacity planning.
 
-## Final design
+## Final Design Recap
 
 The platform separates policy ownership, global budget coordination, and local enforcement. Versioned policies compile hierarchical limits into deterministic account checks. A strongly consistent global authority leases disjoint capacity slices to regions, and regional coordinators subdivide them among local agents. Applications reserve quota atomically before creating resources, then commit actual usage or release the hold through idempotent state transitions.
 

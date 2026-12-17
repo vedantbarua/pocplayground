@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1M datasets · 100B checks/day · 10K pipeline changes/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Data Quality and Observability Platform?
 
 A data quality and observability platform helps teams trust the datasets, streams, dashboards, features, and models they operate. It continuously measures schema, freshness, volume, distribution, uniqueness, referential integrity, and business rules, then connects failures to upstream changes and downstream impact.
 
 The difficult part is distinguishing real incidents from normal variation. Data is seasonal, pipelines arrive at different cadences, schemas evolve, and one upstream defect can trigger thousands of redundant alerts. The platform must detect problems early without becoming a noisy collection of disconnected tests.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Register datasets, streams, owners, tiers, and service-level objectives
 - Define versioned data contracts and validation rules
@@ -28,7 +30,7 @@ The difficult part is distinguishing real incidents from normal variation. Data 
 - Support backfills, revalidation, and incident resolution
 - Preserve evidence for audits and post-incident analysis
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Monitor one million data assets and execute 100 billion checks per day
 - Detect critical streaming violations within seconds
@@ -39,7 +41,18 @@ The difficult part is distinguishing real incidents from normal variation. Data 
 - Continue collecting evidence during control-plane outages
 - Bound alert volume during large upstream failures
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the data quality and observability platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one million assets, one hundred checks per asset, and a mix of hourly batch evaluation and per-record streaming validation.
 
@@ -69,7 +82,7 @@ Incident   { id, rootSignal, affectedAssets, severity, state, owner }
 
 Contracts and checks are immutable after publication. A correction creates a new version so an old result can always be interpreted using the rule that produced it.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -90,6 +103,11 @@ flowchart LR
 ```
 
 The control plane distributes signed check bundles. Regional agents continue executing cached checks and buffering results when the global plane is unavailable.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Asset discovery and ownership
 
@@ -394,7 +412,7 @@ Track the observer itself:
 
 Useful SLOs include 99.9% of tier-one checks evaluated within their window, critical streaming violations surfaced within 60 seconds, and no tier-one publication promoted with an unresolved blocking check.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -417,7 +435,7 @@ Useful SLOs include 99.9% of tier-one checks evaluated within their window, crit
 
 Start with a few high-value checks tied to named owners. Thousands of unowned alerts create the appearance of coverage without improving reliability.
 
-## Final design
+## Final Design Recap
 
 Use a centralized control plane for versioned assets, contracts, checks, and policy, paired with regional collectors that execute checks near the data. Push bounded aggregate queries into batch engines, validate streaming records inline or from mirrored topics, and store immutable results keyed by rule and data version. Build a temporal field-level lineage graph from pipeline metadata, then correlate simultaneous failures into one incident with downstream impact and likely change candidates. Publish important datasets through quality gates and atomic last-good pointers, while keeping overrides and remediation explicit, time-bound, and auditable.
 

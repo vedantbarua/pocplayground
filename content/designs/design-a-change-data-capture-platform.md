@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100K databases · 10M row changes/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Change Data Capture Platform?
 
 A change data capture platform turns database inserts, updates, and deletes into an ordered event stream. Downstream systems use it to update search indexes, caches, warehouses, analytical tables, audit stores, and regional replicas without polling every source table.
 
 The core difficulty is preserving database transaction semantics while moving changes into systems with different consistency models. Connectors must survive restarts, schema changes, resharding, long snapshots, and sink outages without losing or silently duplicating data.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Register database sources and selected tables
 - Take an initial consistent snapshot
@@ -27,7 +29,7 @@ The core difficulty is preserving database transaction semantics while moving ch
 - Expose lag, errors, checkpoints, and data quality
 - Redact or tokenize sensitive columns
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support 100,000 source databases and ten million row changes per second
 - Never silently lose an acknowledged source change
@@ -40,7 +42,18 @@ The core difficulty is preserving database transaction semantics while moving ch
 
 The platform generally provides at-least-once delivery. Exactly-once business effects require cooperation from the destination or an idempotent sink protocol.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the change data capture platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100,000 source databases, ten million peak row changes per second, and an average encoded change event of one kilobyte.
 
@@ -96,7 +109,7 @@ Read the database's replication or write-ahead log. It captures committed change
 
 The platform uses log-based capture as the default, with a transactional outbox for application events whose business meaning cannot be reconstructed from row changes alone.
 
-## High-level architecture
+## High-Level Design
 
 Source agents read database logs and publish normalized records into a durable regional stream. Independent delivery workers apply those records to sinks.
 
@@ -117,6 +130,11 @@ flowchart LR
 ```
 
 The durable stream decouples source log retention from sink health. Once a record is safely stored, the source connector can advance its acknowledged position.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Source connector lifecycle
 
@@ -553,7 +571,7 @@ Synthetic tables in every supported database exercise insert, update, delete, tr
 
 Dashboards distinguish capture lag from delivery lag. A healthy source connector does not mean the search or warehouse sink is current.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Log capture vs polling
 

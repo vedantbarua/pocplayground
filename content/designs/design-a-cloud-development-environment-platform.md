@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10M developers · 1M concurrent workspaces · exabytes of source and caches
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Cloud Development Environment Platform?
 
 A cloud development environment platform gives developers on-demand workspaces containing source code, tools, dependencies, terminals, editors, debuggers, and private network access. A developer can open a repository and begin working without configuring a local machine.
 
 The difficult part is combining fast startup with strong isolation. Workspaces execute arbitrary repository code, need access to sensitive source and services, accumulate persistent state, and can consume unbounded compute. The platform must make environments reproducible without making every resume rebuild from scratch.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create workspaces from repositories, branches, commits, or templates
 - Build reproducible images and dependency environments
@@ -29,7 +31,7 @@ The difficult part is combining fast startup with strong isolation. Workspaces e
 - Share terminals or editor sessions for collaboration
 - Snapshot, clone, rebuild, transfer, and delete workspaces
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support ten million developers and one million concurrent workspaces
 - Start a prebuilt workspace in under ten seconds at p99
@@ -40,7 +42,18 @@ The difficult part is combining fast startup with strong isolation. Workspaces e
 - Keep regional developer traffic near users and private dependencies
 - Make all provisioning and cleanup workflows idempotent
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the cloud development environment platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one million concurrent workspaces, eight virtual CPUs and 32 GB memory on average, 100 GB persistent storage per active developer, and large shared build caches.
 
@@ -75,7 +88,7 @@ Volume {
 }
 ```
 
-The immutable definition describes the reproducible environment. Mutable workspace state—uncommitted files, shell history, tool caches, and editor settings—lives in durable volumes and snapshots.
+The immutable definition describes the reproducible environment. Mutable workspace state-uncommitted files, shell history, tool caches, and editor settings-lives in durable volumes and snapshots.
 
 ## Workspace lifecycle
 
@@ -100,7 +113,7 @@ stateDiagram-v2
 
 Every transition records desired state, observed state, workflow, actor, reason, and placement epoch.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -123,6 +136,11 @@ flowchart TB
 ```
 
 The global control plane stores intent and policy. Regional data planes schedule compute, mount storage, and terminate interactive connections.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Workspace definitions
 
@@ -303,7 +321,7 @@ A small in-workspace agent manages terminals, file operations, editor protocol, 
 
 The agent authenticates to the edge using a short-lived workspace identity bound to workspace ID, tenant, node, placement epoch, and boot nonce.
 
-It cannot change control-plane state directly. Privileged requests—open a port, fetch a secret, resize, or attach a network—go through authorized control APIs.
+It cannot change control-plane state directly. Privileged requests-open a port, fetch a secret, resize, or attach a network-go through authorized control APIs.
 
 ## Interactive connectivity
 
@@ -584,7 +602,7 @@ Track:
 
 Useful SLOs include 99.9% of valid prebuilt workspaces interactive within ten seconds, 99.99% durable-volume availability, and zero cross-tenant data exposure after a single node or service failure.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -607,7 +625,7 @@ Useful SLOs include 99.9% of valid prebuilt workspaces interactive within ten se
 
 Start with isolation and durable storage boundaries. Fast startup is valuable only when a workspace cannot read another developer's code or lose uncommitted work during routine failure.
 
-## Final design
+## Final Design Recap
 
 Represent every workspace as versioned desired state: repository commit, immutable definition digest, compute class, region, network policy, secrets bindings, and durable volume generations. Schedule it into a regional isolated sandbox, compose signed base images with sanitized prebuild snapshots and fenced mutable volumes, then connect editors through authenticated multiplexed edge tunnels. Broker secrets and private network access through short-lived identity-aware services outside the guest, and expose workspace ports only through policy-enforced preview edges.
 

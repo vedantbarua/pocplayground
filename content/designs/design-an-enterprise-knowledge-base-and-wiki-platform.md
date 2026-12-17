@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100M users · 10B pages · 1M edits/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an Enterprise Knowledge Base and Wiki Platform?
 
 An enterprise knowledge platform gives teams a durable place to create, organize, discover, review, and govern documentation. It supports personal notes, team spaces, policies, runbooks, product documentation, meeting records, and public help centers.
 
 The difficult part is combining open collaboration with strict information boundaries. Pages change while people read them, permissions can be inherited through complex hierarchies, search must never leak restricted text, and old but highly ranked content can be more dangerous than missing content.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create pages from blank documents and templates
 - Edit collaboratively with comments, mentions, and suggestions
@@ -29,7 +31,7 @@ The difficult part is combining open collaboration with strict information bound
 - Subscribe to page, space, and search updates
 - Expose secure APIs and webhook events
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support 100 million users and ten billion pages
 - Process one million edit operations per second
@@ -40,7 +42,18 @@ The difficult part is combining open collaboration with strict information bound
 - Continue reading cached authorized pages during partial outages
 - Respect tenant, regional, retention, and deletion policy
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the enterprise knowledge base and wiki platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume ten billion pages, 100 versions per active page on average, two megabytes of attachments per page, and 100 million daily active users.
 
@@ -56,7 +69,7 @@ Assume ten billion pages, 100 versions per active page on average, two megabytes
 
 Immutable versions and attachments belong in object storage; current page state, hierarchy, permissions, and indexes use purpose-built transactional and derived stores.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 Space {
@@ -82,7 +95,7 @@ Grant {
 
 Page IDs remain stable across title changes and moves. Slugs and paths are aliases that redirect to the stable ID.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -105,6 +118,11 @@ flowchart LR
 ```
 
 The metadata store owns current page pointers and hierarchy. Immutable snapshots and operation logs preserve history. Search, backlinks, analytics, and notifications are derived consumers.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Page content model
 
@@ -191,7 +209,7 @@ Restoring a prior version creates a new head version referencing the restored sn
 
 Offline clients retain a snapshot, operation watermark, and local operations. On reconnect, the server merges operations against intervening changes.
 
-Text and independent block edits often merge automatically. Destructive structural conflicts—such as two users deleting and moving the same subtree—surface a conflict view rather than silently discarding work.
+Text and independent block edits often merge automatically. Destructive structural conflicts-such as two users deleting and moving the same subtree-surface a conflict view rather than silently discarding work.
 
 The server remains authoritative for permissions. If edit access was revoked while offline, the client can export its local draft but cannot publish it to the page.
 
@@ -519,7 +537,7 @@ Track:
 
 Useful SLOs include 99.99% authorized page-read availability, 99.9% of acknowledged edits visible to collaborators within one second, and permission revocations enforced on sensitive reads within five seconds.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -542,7 +560,7 @@ Useful SLOs include 99.99% authorized page-read availability, 99.9% of acknowled
 
 Start with stable page identity, immutable versions, and authorization beneath every read path. Search and AI features amplify both useful knowledge and permission mistakes.
 
-## Final design
+## Final Design Recap
 
 Store knowledge as structured pages with stable IDs, ordered collaborative operation logs, and immutable content snapshots. Organize pages in spaces with versioned inherited permissions, then enforce those permissions in page reads, search retrieval, snippets, attachments, backlinks, caches, exports, and semantic indexes. Drive search, link graphs, notifications, analytics, and freshness workflows from a durable page event stream. Bind approvals and verification to content hashes, preserve restoration as a new version, and mark stale knowledge explicitly rather than letting popularity hide age.
 

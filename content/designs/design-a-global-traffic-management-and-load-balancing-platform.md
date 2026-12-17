@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1B requests/second · 100M concurrent connections · thousands of edge locations
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Global Traffic Management and Load Balancing Platform?
 
 A global traffic management platform accepts connections close to users and routes them to healthy application capacity across zones and regions. It combines global placement, anycast or DNS steering, transport-level load balancing, application-aware routing, health evaluation, failover, draining, and overload protection.
 
 The difficult part is that routing decisions affect live traffic immediately. Health signals can lie, control-plane updates can be stale, networks can partition asymmetrically, and moving traffic away from one region can overload the next. The platform must prefer safe degradation over amplifying a local failure into a global outage.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Publish global service endpoints through anycast, DNS, or both
 - Terminate or pass through TCP, UDP, TLS, HTTP, and HTTP/3 traffic
@@ -27,7 +29,7 @@ The difficult part is that routing decisions affect live traffic immediately. He
 - Enforce connection, request, bandwidth, and tenant limits
 - Expose configuration, route, health, capacity, and decision telemetry
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Handle one billion requests per second and one hundred million concurrent connections
 - Add less than one millisecond p99 edge overhead for L4 forwarding
@@ -38,7 +40,18 @@ The difficult part is that routing decisions affect live traffic immediately. He
 - Avoid routing traffic to a stale or unfenced ownership epoch
 - Bound the blast radius of bad health signals and configuration changes
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the global traffic management and load balancing platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume thousands of edge locations, hundreds of regions and zones, millions of backend endpoints, and a mix of short HTTP requests and long-lived connections.
 
@@ -65,7 +78,7 @@ The data plane must make decisions locally from compiled state. A remote control
 
 Each layer has different visibility and failure behavior. DNS cannot instantly retract cached answers, and L4 routing cannot inspect an encrypted HTTP path without terminating TLS.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 Service {
@@ -91,7 +104,7 @@ DataPlaneSnapshot {
 
 Configuration snapshots are immutable and signed. Generations increase monotonically so delayed updates cannot replace newer state.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -111,6 +124,11 @@ flowchart TB
 ```
 
 The control plane computes desired state. Data planes enforce locally from signed snapshots and continue operating when the control plane is temporarily unavailable.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Service onboarding
 
@@ -311,7 +329,7 @@ Fast local control loops handle endpoint outliers. Slower regional loops adjust 
 
 Use smoothing, dead bands, bounded step sizes, minimum hold times, and stable cohorts. Without damping, latency-based routing can create positive feedback: traffic moves to one region, raises its latency, moves away, and repeats.
 
-Record why every weight changed—operator configuration, health, capacity, latency, cost, or emergency policy.
+Record why every weight changed-operator configuration, health, capacity, latency, cost, or emergency policy.
 
 ## Connection pooling
 
@@ -539,7 +557,7 @@ Suggested objectives include:
 
 Report platform health separately from backend application health. A correctly shedding edge protecting an overloaded origin is not equivalent to a load-balancer outage.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Anycast versus DNS steering
 
@@ -569,7 +587,7 @@ Affinity improves cache and session locality but creates skew and harder drains.
 4. Add staged regional failover, traffic reservations, adaptive weighting, and canary automation.
 5. Mature with multi-region simulations, stable control loops, tenant isolation tiers, and continuous correctness probes.
 
-## Final design
+## Final Design Recap
 
 The platform combines hybrid DNS and anycast ingress with regional L4 and L7 data planes. Signed immutable snapshots give every edge deterministic routes, endpoint sets, limits, and failure policy, while active probes, passive traffic signals, and application readiness produce local health decisions.
 

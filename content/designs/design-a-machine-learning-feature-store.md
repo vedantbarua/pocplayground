@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100K features · 5M online reads/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Machine Learning Feature Store?
 
 A machine learning feature store manages the signals used to train models and make predictions. Examples include a user's seven-day purchase count, a merchant's dispute rate, a video's topic embedding, or the time since a device last authenticated.
 
 Without a shared platform, every team rebuilds pipelines, computes subtly different definitions, leaks future information into training data, and implements online features differently from offline ones. A feature store makes feature semantics, lineage, freshness, and serving behavior explicit.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Register discoverable, versioned feature definitions
 - Compute batch and streaming features from approved sources
@@ -27,7 +29,7 @@ Without a shared platform, every team rebuilds pipelines, computes subtly differ
 - Backfill corrected feature versions safely
 - Control access to sensitive features
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support 100,000 feature definitions
 - Serve five million online feature reads per second
@@ -40,7 +42,18 @@ Without a shared platform, every team rebuilds pipelines, computes subtly differ
 
 The feature store is not a general data warehouse or model-serving platform. It provides governed inputs to training and inference systems.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the machine learning feature store. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100,000 registered features, one billion entities, and five million peak online requests per second.
 
@@ -94,7 +107,7 @@ The registry validates types, entity keys, source schema, timestamp semantics, o
 
 Definitions include default and missing-value behavior. Zero, unknown, stale, and not applicable are distinct states and should not be collapsed accidentally.
 
-## High-level architecture
+## High-Level Design
 
 The control plane governs definitions. Offline pipelines build historical values, streaming pipelines update fresh values, and the serving plane returns current vectors.
 
@@ -119,6 +132,11 @@ flowchart LR
 ```
 
 The offline and online paths share schemas, transformation specifications, feature IDs, and conformance tests even when their execution engines differ.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Registry and governance
 
@@ -242,8 +260,8 @@ timeline
   title Point-in-time feature selection
   10:00 : Feature value A becomes valid
   10:07 : Feature value B becomes valid
-  10:10 : Label prediction time — select B
-  10:15 : Feature value C becomes valid — must not be used
+  10:10 : Label prediction time - select B
+  10:15 : Feature value C becomes valid - must not be used
 ```
 
 A naive join by entity uses today's value for every historical row and leaks the future. This produces unrealistically strong offline accuracy and weak production performance.
@@ -549,7 +567,7 @@ Prediction logs record feature-service version, value timestamps, missing indica
 
 Synthetic entities with known values verify every serving region and point-in-time join path end to end.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### One store vs offline and online stores
 

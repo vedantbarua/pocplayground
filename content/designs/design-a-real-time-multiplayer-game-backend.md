@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 50M concurrent players · 5M game sessions · 60 ticks/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Real-Time Multiplayer Game Backend?
 
 A real-time multiplayer backend connects players, forms fair matches, allocates game servers, runs authoritative simulation, distributes state, and records durable outcomes. The architecture supports session-based action games where tens or hundreds of players exchange latency-sensitive inputs.
 
 The difficult part is that gameplay needs millisecond responsiveness while the internet provides variable latency, packet loss, reordering, and disconnects. The server must remain authoritative enough to prevent cheating without making every action feel delayed.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Authenticate players and validate game-version compatibility
 - Form parties and matchmaking tickets
@@ -29,7 +31,7 @@ The difficult part is that gameplay needs millisecond responsiveness while the i
 - Detect cheating and abusive behavior
 - Roll out server builds without breaking active sessions
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support 50 million concurrent players and five million sessions
 - Run game simulation at up to 60 ticks per second
@@ -40,7 +42,18 @@ The difficult part is that gameplay needs millisecond responsiveness while the i
 - Keep active matches isolated from deployment failures
 - Make game outcomes and reward grants auditable
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the real-time multiplayer game backend. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 50 million concurrent players, ten players per session on average, 30 client input messages per player per second, and 20 state updates per player per second.
 
@@ -55,7 +68,7 @@ Assume 50 million concurrent players, ten players per session on average, 30 cli
 
 Gameplay traffic stays between clients and regional game servers. Routing each input through a global application backend would add latency and create an unnecessary bottleneck.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -75,6 +88,11 @@ flowchart TB
 ```
 
 Control services create matches and allocate compute, but they are not in the per-tick data path. Once a session begins, it can continue through a temporary matchmaking or profile-service outage.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Player and session model
 
@@ -503,7 +521,7 @@ Track:
 
 Useful SLOs include 99.99% active-session network availability, 99.9% of simulation ticks within their deadline, and 99.99% of valid match results applied exactly once within five minutes.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -526,7 +544,7 @@ Useful SLOs include 99.99% active-session network availability, 99.9% of simulat
 
 Start with authoritative outcomes and clear protocol semantics. Sophisticated matchmaking cannot rescue a game whose clients and servers disagree about state.
 
-## Final design
+## Final Design Recap
 
 Use global identity, party, and matchmaking services to form compatible player groups, then allocate warm authoritative servers in the fairest feasible region. Keep per-tick traffic inside the regional gameplay plane: clients send sequenced inputs, servers run fixed-tick simulation, and interest-aware delta snapshots replicate authoritative state. Hide latency with local prediction, reconciliation, interpolation, and bounded lag compensation. Preserve active sessions through control-plane outages, drain rather than migrate them during releases, and apply signed durable results to profiles with idempotent result IDs.
 

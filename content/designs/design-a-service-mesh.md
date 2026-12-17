@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1M workloads · 100M requests/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Service Mesh?
 
 A service mesh provides a common networking layer for communication between services. It moves connection security, identity, routing, retries, load balancing, policy, and telemetry out of each application library and into a managed data plane.
 
 The value is consistency: every workload receives the same security and traffic controls regardless of language. The risk is equally large: a faulty proxy or configuration can affect every request. The mesh must remain useful when its control plane is unavailable and must never hide application failures behind unsafe retries.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Discover healthy service endpoints
 - Authenticate workloads and encrypt service traffic with mutual TLS
@@ -27,7 +29,7 @@ The value is consistency: every workload receives the same security and traffic 
 - Roll out and roll back configuration safely
 - Rotate identities and trust bundles automatically
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support one million workloads and 100 million requests per second
 - Add only a few milliseconds of latency at the 99th percentile
@@ -40,7 +42,18 @@ The value is consistency: every workload receives the same security and traffic 
 
 The mesh controls network communication. It does not replace application authorization, database transactions, queues, or correct timeout and idempotency design.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the service mesh. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one million workloads, 100 million peak requests per second, and 500,000 concurrent configuration streams.
 
@@ -53,7 +66,7 @@ Assume one million workloads, 100 million peak requests per second, and 500,000 
 | Certificates | Millions active, frequently rotated |
 | Telemetry events | Billions/minute before aggregation and sampling |
 
-The data plane scales with application traffic. The control plane scales with workloads, services, endpoints, and configuration churn—not with every request.
+The data plane scales with application traffic. The control plane scales with workloads, services, endpoints, and configuration churn-not with every request.
 
 ## Architecture choices
 
@@ -71,7 +84,7 @@ This reduces per-workload overhead and injection complexity but requires careful
 
 This design supports both through a common identity, configuration, and policy model.
 
-## High-level architecture
+## High-Level Design
 
 The control plane compiles intent into signed data-plane snapshots. Proxies handle requests locally without calling the control plane.
 
@@ -93,6 +106,11 @@ flowchart LR
 ```
 
 The proxy uses the last valid configuration if the control plane is unreachable. Identity rotation and configuration have independent delivery paths so one failure does not unnecessarily block the other.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Traffic interception
 
@@ -479,7 +497,7 @@ Sidecars drain connections before restart where protocols allow it. Node-level p
 
 Test compatibility with both old and new control-plane resource versions. Control and data planes cannot require lockstep fleet upgrades.
 
-Maintain an emergency bypass only for narrowly defined recovery paths, with strong authorization and audit—not a blanket plaintext mode.
+Maintain an emergency bypass only for narrowly defined recovery paths, with strong authorization and audit-not a blanket plaintext mode.
 
 ## Multi-tenancy
 
@@ -545,7 +563,7 @@ Synthetic services continuously verify discovery, mTLS, authorization, retries, 
 
 Provide a request debugger that explains route match, policy result, chosen endpoint, timeout budget, and active configuration versions without exposing secret key material.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Sidecar vs shared data plane
 

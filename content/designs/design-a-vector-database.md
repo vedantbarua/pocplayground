@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100B vectors · 1M queries/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Vector Database?
 
 A vector database stores high-dimensional numeric embeddings and retrieves the items most similar to a query vector. It powers semantic search, recommendations, retrieval-augmented generation, image matching, anomaly detection, and duplicate discovery.
 
 The naive solution compares a query with every stored vector. At billions of items, exact search is too expensive. The system must trade a controlled amount of recall for much lower latency while still supporting metadata filters, frequent updates, tenant isolation, and durable storage.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create collections with vector and metadata schemas
 - Insert, update, fetch, and delete vectors
@@ -26,7 +28,7 @@ The naive solution compares a query with every stored vector. At billions of ite
 - Expose index quality, freshness, and resource usage
 - Back up and restore collections
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Store 100 billion vectors
 - Serve one million searches per second
@@ -39,7 +41,18 @@ The naive solution compares a query with every stored vector. At billions of ite
 
 Vector search is probabilistic infrastructure. APIs must expose the index and consistency contract rather than imply that approximate results are exact or globally stable.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the vector database. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 billion vectors, 768 dimensions, and 32-bit floating-point storage before compression.
 
@@ -60,7 +73,7 @@ Replicas, metadata, graph edges, quantization tables, write logs, and temporary 
 
 Keeping every full-precision vector and graph in memory is expensive. The design uses memory for routing and hot index structures while placing compressed vectors and colder segments on local SSD or object storage.
 
-## Data model
+## Defining the Core Entities
 
 A collection defines:
 
@@ -102,7 +115,7 @@ Normalize vectors at ingestion when the contract requires unit length. Store tha
 
 Scores are not directly comparable across models, metrics, or index versions unless explicitly calibrated.
 
-## API design
+## API or System Interface
 
 Batch upserts reduce per-record overhead.
 
@@ -140,7 +153,7 @@ Content-Type: application/json
 
 The response includes IDs, distances, metadata, index version, and freshness watermark. Returning full vectors is optional because it consumes substantial bandwidth.
 
-## High-level architecture
+## High-Level Design
 
 The control plane manages collections and placement. The data plane separates write ingestion from distributed query execution.
 
@@ -164,6 +177,11 @@ flowchart LR
 ```
 
 Search shards serve immutable index segments plus a small mutable recent-write layer. Background builders compact both into new immutable segments.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Exact and approximate search
 
@@ -531,7 +549,7 @@ Track:
 
 Synthetic collections with known neighbors test every region and index type. Canary query sets catch quality changes before segment promotion.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Recall vs latency
 

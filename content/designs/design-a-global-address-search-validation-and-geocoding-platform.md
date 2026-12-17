@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10B address features · 5M queries/second · 250 countries and territories
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Global Address Search, Validation, and Geocoding Platform?
 
 A global address platform turns incomplete, misspelled, multilingual, and locally formatted input into structured address candidates and geographic coordinates. It supports checkout forms, logistics, mapping, emergency response, identity workflows, local search, and data cleanup.
 
 An address is not merely a string. Countries order fields differently, scripts and transliterations vary, postal codes change, buildings contain units and entrances, rural locations may lack street names, and multiple sources may disagree. The platform must return useful results without claiming more certainty than its evidence supports.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Search addresses and places incrementally as a user types
 - Parse free-form input into country-specific address components
@@ -28,7 +30,7 @@ An address is not merely a string. Countries order fields differently, scripts a
 - Support batch validation and geocoding for large datasets
 - Apply regional licensing, retention, display, and caching constraints
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Serve five million interactive queries per second globally
 - Return autocomplete results in under 100 milliseconds at p99
@@ -39,7 +41,18 @@ An address is not merely a string. Countries order fields differently, scripts a
 - Preserve explainability across data, model, and index versions
 - Degrade gracefully when an upstream source or region is unavailable
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the global address search, validation, and geocoding platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume ten billion addressable features including countries, administrative areas, localities, streets, address points, buildings, units, postal features, landmarks, and entrances.
 
@@ -70,7 +83,7 @@ Separate related but different questions:
 
 A valid format does not prove a building exists. A rooftop coordinate does not prove mail can be delivered. APIs expose these distinctions instead of compressing them into one boolean.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 AddressFeature {
@@ -98,7 +111,7 @@ MatchResult {
 
 Stable internal feature IDs survive source refreshes when identity resolution confirms continuity. Source claims remain immutable so a result can be reproduced from the dataset version used at query time.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -121,6 +134,11 @@ flowchart TB
 ```
 
 The offline plane creates versioned canonical data and indexes. The online plane parses, retrieves, ranks, and formats candidates from locally replicated immutable index generations.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Source ingestion
 
@@ -491,7 +509,7 @@ Suggested objectives include 99.99% query availability, p99 autocomplete below 1
 
 Quality metrics must be sliced by country, language, script, density, and address type. A high global average can hide unusable service in a small market.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Freshness versus index stability
 
@@ -521,7 +539,7 @@ A single clean record is easy to query, but discarding source disagreement makes
 4. Expand to global regional cells, private tenant overlays, licensed-provider routing, and deliverability signals.
 5. Mature with fast incremental indexing, multilingual ranking, field-level provenance, and automated quality gates by country.
 
-## Final design
+## Final Design Recap
 
 The platform separates a versioned data-construction plane from low-latency regional query cells. Source claims remain immutable and licensed, country-aware pipelines normalize and conflate them into canonical features, and immutable text and spatial indexes support autocomplete, validation, forward geocoding, and reverse geocoding.
 

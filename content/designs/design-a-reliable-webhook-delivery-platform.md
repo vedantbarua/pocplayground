@@ -8,13 +8,15 @@ readTime: 15 min read
 scale: 10B deliveries/day · 1M endpoints · 1M requests/second peak
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Reliable Webhook Delivery Platform?
 
 A webhook platform turns internal product events into authenticated HTTP requests to customer-controlled endpoints. Customers use those callbacks to update records, trigger workflows, reconcile payments, and react to changes without polling.
 
 The difficult part is delivering reliably to infrastructure outside our control. Endpoints can be slow, unavailable, misconfigured, rate limited, or malicious. Events may arrive out of order, retries can create duplicates, secrets need rotation, and one broken endpoint must not consume the capacity of healthy tenants.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Register endpoints and event subscriptions
 - Validate endpoint ownership before activation
@@ -29,7 +31,7 @@ The difficult part is delivering reliably to infrastructure outside our control.
 - Rotate secrets without interrupting delivery
 - Provide test events and local development support
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Sustain ten billion deliveries per day and one million per second at peak
 - Accept an event durably within 100 milliseconds at p99
@@ -42,7 +44,18 @@ The difficult part is delivering reliably to infrastructure outside our control.
 
 Webhooks cannot guarantee exactly-once processing across the public internet. The platform guarantees at-least-once delivery; consumers must process event IDs idempotently.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the reliable webhook delivery platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume two billion source events per day, five matching endpoints per event, and a two-kilobyte average payload.
 
@@ -82,7 +95,7 @@ Replay       { id, tenantId, selector, destination, state, progress }
 
 Event IDs and delivery IDs are stable across retries. An attempt receives a distinct number so operators can distinguish a duplicate delivery from a repeated observation of the same attempt.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -103,6 +116,11 @@ flowchart LR
 ```
 
 Event ingestion is separated from HTTP delivery. Endpoint failures increase queue depth but do not block product transactions or lose accepted events.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Event ingestion
 
@@ -409,7 +427,7 @@ The worker writes an attempt-start record before network I/O and an outcome afte
 
 Allow customers to choose metadata-only logging for highly sensitive event types. The delivery engine still needs the encrypted payload until success or expiry, but operational tools need not display it.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -432,7 +450,7 @@ Allow customers to choose metadata-only logging for highly sensitive event types
 
 Start with a small, explicit contract: at-least-once delivery, stable IDs, deterministic signatures, and clear retry behavior. Reliability comes from predictable semantics more than from an ever-growing list of options.
 
-## Final design
+## Final Design Recap
 
 Accept canonical product events into an immutable log, match versioned subscriptions, and create one durable delivery per event-endpoint pair. Schedule attempts through hierarchical fair queues, sign exact payload bytes with rotatable endpoint secrets, and send through SSRF-hardened regional egress workers. Treat ambiguous network outcomes as retryable, preserve stable event IDs for consumer deduplication, and use exponential backoff, circuits, and separate retry capacity to contain failures. Offer scoped ordering where required, rate-limited replay from immutable events, and detailed redacted attempt evidence.
 

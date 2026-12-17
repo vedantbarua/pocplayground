@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100M samples/second · 1B active series · petabytes retained
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Time-Series Database?
 
 A distributed time-series database stores timestamped values identified by a metric name and dimensions. It serves infrastructure metrics, product telemetry, industrial sensors, financial measurements, and other workloads dominated by append-heavy writes and time-bounded analytical reads.
 
 The difficult part is not storing timestamp-value pairs. Billions of active series create index pressure, samples can arrive late or out of order, recent data is queried differently from historical data, and retention policies must remove enormous volumes without rewriting the database.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Write individual samples and compressed batches
 - Query by metric, labels, and time range
@@ -27,7 +29,7 @@ The difficult part is not storing timestamp-value pairs. Billions of active seri
 - Export and restore data by time range
 - Expose ingestion, query, and storage health
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Ingest 100 million samples per second globally
 - Maintain one billion active series
@@ -38,7 +40,18 @@ The difficult part is not storing timestamp-value pairs. Billions of active seri
 - Keep cardinality attacks from destabilizing shared clusters
 - Make retention predictable and cost efficient
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed time-series database. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 million samples per second, 16 compressed bytes per sample including amortized index cost, and replication factor three in the hot tier.
 
@@ -53,7 +66,7 @@ Assume 100 million samples per second, 16 compressed bytes per sample including 
 
 Object storage holds compacted historical blocks, while local SSD retains the most recent data and indexes. The exact split depends on query latency and retention objectives.
 
-## Data model
+## Defining the Core Entities
 
 A series is uniquely identified by tenant, metric, and a canonical label set.
 
@@ -75,7 +88,7 @@ Labels are indexed dimensions. Arbitrary request IDs, timestamps, email addresse
 
 Canonical encoding specifies Unicode normalization, label ordering, numeric representation, and hash algorithm so every client and server computes identical identities.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -95,6 +108,11 @@ flowchart LR
 ```
 
 The write path acknowledges after a quorum of ingesters durably appends to its WAL. Historical blocks move to object storage, allowing compute pools to scale and restart independently.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Write API
 
@@ -415,7 +433,7 @@ Monitor the database with an independent minimal telemetry path to avoid total s
 
 Useful SLOs include 99.99% write availability, 99.9% of recent dashboard queries under one second, and no acknowledged sample loss after a single-zone failure.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -438,7 +456,7 @@ Useful SLOs include 99.99% write availability, 99.9% of recent dashboard queries
 
 Start with strict label guidance and tenant budgets. Once uncontrolled cardinality is embedded in instrumentation, every storage and query subsystem becomes harder to operate.
 
-## Final design
+## Final Design Recap
 
 Use regional gateways to authenticate and validate compressed write batches, then distribute each canonical series to a replicated ingester set through consistent hashing. Acknowledge after WAL quorum, retain recent samples in mutable head blocks, and flush immutable compressed time blocks to object storage. Index label pairs with compressed posting lists, plan queries by tenant, shard, and time, and merge live and historical data through a fair, cost-bounded execution layer. Handle late samples with patch blocks, compact generations atomically, and align blocks with retention and downsampling boundaries.
 

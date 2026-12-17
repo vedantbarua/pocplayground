@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10B data assets · 1T lineage edges · millions of metadata changes/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an Enterprise Data Catalog and Lineage Platform?
 
 An enterprise data catalog helps people find, understand, trust, govern, and safely use data. It inventories tables, files, streams, models, dashboards, metrics, pipelines, and reports, then connects technical metadata with business definitions, ownership, lineage, quality, usage, and access policy.
 
 The hard part is not listing database schemas. Metadata comes from systems with different identifiers and update mechanisms. SQL is generated dynamically, pipelines transform nested records, dashboards hide queries behind semantic layers, and access rules may prohibit users from even knowing that a sensitive asset exists. The catalog must stay useful while making uncertainty and freshness explicit.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Discover assets from databases, warehouses, lakes, streams, BI tools, orchestration systems, and code repositories
 - Normalize provider metadata while preserving source-specific details
@@ -27,7 +29,7 @@ The hard part is not listing database schemas. Metadata comes from systems with 
 - Preserve temporal history and explain metadata provenance
 - Enforce asset-, field-, relationship-, and existence-level visibility
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Catalog ten billion assets and one trillion current lineage edges
 - Process millions of metadata and lineage changes per second
@@ -38,7 +40,18 @@ The hard part is not listing database schemas. Metadata comes from systems with 
 - Rebuild indexes and graph projections from durable source evidence
 - Make completeness, confidence, and freshness visible to every consumer
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the enterprise data catalog and lineage platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume a global enterprise platform spans millions of source systems and tenants. Assets range from warehouse tables to individual dashboard fields and semantic metrics.
 
@@ -69,7 +82,7 @@ The catalog distinguishes related concepts:
 
 The catalog is a metadata system, not the source of truth for business data. It stores profiles, samples, and classifications only when policy allows.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 Asset {
@@ -96,7 +109,7 @@ GlossaryTerm {
 
 Stable asset IDs are separate from mutable names. Renames preserve identity when source evidence supports continuity; drop-and-recreate operations may create a new asset generation.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -120,6 +133,11 @@ flowchart TB
 ```
 
 Raw metadata evidence is durable. Search, graph, recommendation, and policy views are rebuildable projections rather than independent sources of truth.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Connector framework
 
@@ -311,7 +329,7 @@ flowchart TD
 
 Lexical search handles exact names and schema fields. Semantic retrieval helps users search business concepts. Both are filtered before returning results so restricted asset names do not leak through ranking, counts, snippets, or suggestions.
 
-Ranking signals include text match, certification, ownership, quality, freshness, usage, domain proximity, lineage relevance, and user access—not popularity alone.
+Ranking signals include text match, certification, ownership, quality, freshness, usage, domain proximity, lineage relevance, and user access-not popularity alone.
 
 ## Business glossary
 
@@ -539,9 +557,9 @@ Track:
 
 Suggested objectives include 99.99% catalog query availability, p99 common search below 500 milliseconds, 99% of supported query events reflected in lineage within five minutes, and every result carrying source freshness and coverage state.
 
-Completeness is measured by connected source scope, permissions, supported metadata, and successful reconciliation—not by raw asset count.
+Completeness is measured by connected source scope, permissions, supported metadata, and successful reconciliation-not by raw asset count.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Central catalog versus federated domains
 
@@ -571,7 +589,7 @@ Current projections keep interactive queries fast. Temporal evidence is essentia
 4. Expand to lakes, streams, BI, code, multi-region federation, and privacy-safe recommendations.
 5. Mature with automated certification, lineage confidence, domain data products, and continuous coverage verification.
 
-## Final design
+## Final Design Recap
 
 The platform preserves raw metadata and lineage evidence before producing canonical temporal assets, searchable documents, and graph edges. Connector reconciliation establishes coverage, while events and query logs supply freshness. Versioned parsers and identity resolution make assets and dependencies explainable and replayable.
 

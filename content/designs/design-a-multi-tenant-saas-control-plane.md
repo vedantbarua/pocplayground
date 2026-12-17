@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100K tenants · 50 regions · 10M configuration changes/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Multi-Tenant SaaS Control Plane?
 
 A multi-tenant SaaS control plane manages the lifecycle of customer environments. It creates tenants, places their workloads, publishes configuration, coordinates upgrades, enforces entitlements, and gives operators a consistent view across regional data planes.
 
 The difficult part is balancing shared infrastructure with strong isolation. One tenant's traffic, deployment, or malformed configuration must not affect another tenant. The global control plane must also survive regional failures without becoming a synchronous dependency for every product request.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create, suspend, restore, migrate, and delete tenants
 - Select a home region and isolation tier for each tenant
@@ -27,7 +29,7 @@ The difficult part is balancing shared infrastructure with strong isolation. One
 - Support regional evacuation and tenant migration
 - Provide auditable administrative and support access
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support 100,000 tenants across 50 regions
 - Process ten million configuration changes per day
@@ -38,7 +40,18 @@ The difficult part is balancing shared infrastructure with strong isolation. One
 - Keep customer data within its selected residency boundary
 - Make all mutations idempotent, observable, and recoverable
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the multi-tenant saas control plane. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100,000 tenants, 50 regional data planes, and an average of 100 configuration changes per tenant per day.
 
@@ -71,7 +84,7 @@ Use an opaque, immutable tenant ID as the partition key. Names, domains, and bil
 
 Tenant state and placement changes are versioned. An increasing placement epoch prevents a delayed router or workflow from sending traffic to an old location after migration.
 
-## High-level architecture
+## High-Level Design
 
 The global control plane stores intent. Regional controllers reconcile that intent into isolated data-plane cells.
 
@@ -97,6 +110,11 @@ flowchart TB
 ```
 
 Commands express desired outcomes, not imperative shell steps. Regional controllers continuously compare desired state with observed state and repair drift.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Tenant lifecycle
 
@@ -392,7 +410,7 @@ Avoid tenant IDs in unbounded metric labels. Store detailed tenant diagnostics i
 
 Useful SLOs include 99.99% routing availability, 99.9% configuration propagation within 60 seconds, and 99% standard tenant provisioning within 15 minutes.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -415,7 +433,7 @@ Useful SLOs include 99.99% routing availability, 99.9% configuration propagation
 
 Build tenant isolation into the first schema and authorization boundary. Retrofitting it after data and identifiers have mixed is expensive and risky.
 
-## Final design
+## Final Design Recap
 
 Use a globally replicated control plane to store versioned tenant intent and durable workflows, while regional controllers reconcile resources inside bounded data-plane cells. Keep routing, policy, configuration, and entitlement snapshots close to product traffic so control-plane failure does not interrupt existing tenants. Fence every placement with an epoch, scope every access by authenticated tenant identity, and protect shared resources with per-tenant quotas and fair scheduling. Roll out upgrades in health-gated waves and perform migrations through snapshot, change capture, write drain, and atomic route cutover.
 

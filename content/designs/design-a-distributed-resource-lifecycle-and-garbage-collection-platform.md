@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100T resources · 1T dependency edges · billions of lifecycle transitions/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Resource Lifecycle and Garbage Collection Platform?
 
 Large platforms continuously create temporary files, database snapshots, build artifacts, volumes, containers, indexes, reservations, and derived datasets. Their owners can disappear through crashes, failed workflows, account deletion, deployment rollback, or missed events. Without cleanup, orphaned resources waste money, exhaust capacity, and retain data longer than intended.
 
 Deleting an object simply because it appears unused is dangerous. Ownership metadata can lag, a slow workflow may still need it, a backup may be the last recovery point, or another region may hold a reference that has not arrived yet. Safe reclamation therefore requires evidence, grace periods, fencing, and verification.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Register resources, owners, dependencies, and retention policy
 - Track creation, active use, release, quarantine, deletion, and restore states
@@ -29,7 +31,7 @@ Deleting an object simply because it appears unused is dangerous. Ownership meta
 - Reconcile lifecycle metadata with underlying resource systems
 - Expose cost, capacity, and retained-data impact
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Never delete a resource with a valid protected reference
 - Tolerate duplicate, delayed, and out-of-order events
@@ -38,6 +40,17 @@ Deleting an object simply because it appears unused is dangerous. Ownership meta
 - Bound metadata staleness before destructive action
 - Make every deletion explainable and auditable
 - Limit the blast radius of policy or scanner errors
+
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed resource lifecycle and garbage collection platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
 
 ## Scope
 
@@ -100,7 +113,7 @@ stateDiagram-v2
 
 State changes are versioned and conditional. A delayed cleanup command cannot delete a resource that has since returned to active use.
 
-## Capacity estimation
+## Back-of-the-Envelope Estimation
 
 Assume:
 
@@ -114,7 +127,7 @@ Assume:
 
 Resource and edge metadata require hundreds of terabytes before indexes and history. A full global scan is too expensive to run frequently. The system relies on incremental events, partitioned inventories, generational scans, and sampled verification.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -132,6 +145,11 @@ flowchart LR
 ```
 
 Incremental ingestion keeps the catalog current. Periodic graph analysis finds unreachable resources. Candidates enter quarantine, then durable workflows execute resource-specific deletion only after final safety checks.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Sources of lifecycle truth
 
@@ -484,7 +502,7 @@ Cleanup priority considers recoverable cost and capacity pressure, but safety re
 
 Forecasting identifies resource types whose orphan rate is rising. The best cleanup is prevention: owners receive reports about workflows that repeatedly leak resources, and creation APIs can require lifecycle registration before allocation.
 
-## Important tradeoffs
+## Design Trade-offs
 
 ### Reference counting versus tracing
 
@@ -518,7 +536,7 @@ An exact global graph is expensive and still becomes stale. Conservative edges m
 4. Add distributed mark-and-sweep, generations, regional boundary watermarks, and legal-hold integration.
 5. Mature with leak prevention at creation, cost-aware prioritization, automated policy simulation, and continuous recovery drills.
 
-## Final design
+## Final Design Recap
 
 The platform models resource cleanup as a guarded lifecycle rather than a background delete script. Creation registers identity and ownership, temporary owners renew fenced leases, and ingestion builds a provenance-aware dependency graph. Incremental evaluators catch common lifecycle events, while partitioned mark-and-sweep cycles repair missed updates and discover unreachable resource groups.
 

@@ -8,11 +8,13 @@ readTime: 15 min read
 scale: 10M operations/second · 10 PB stored
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Key-Value Store?
 
 A distributed key-value store maps opaque keys to values across a cluster of machines. It should scale capacity and throughput horizontally, remain available through failures, and make its consistency guarantees explicit.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Put a value by key
 - Get one value or a version set by key
@@ -21,7 +23,7 @@ A distributed key-value store maps opaque keys to values across a cluster of mac
 - Apply per-item expiration
 - Scan a bounded key range when the partitioning mode permits it
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Sustain 10 million operations per second
 - Store 10 PB with horizontal growth
@@ -33,7 +35,18 @@ A distributed key-value store maps opaque keys to values across a cluster of mac
 
 Joins, arbitrary secondary indexes, multi-key serializable transactions, and analytical queries are outside the core design. They can be layered on with additional coordination and cost.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed key-value store. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume a 2:1 read-to-write ratio, an average key of 40 bytes, and an average value of 1 KB.
 
@@ -49,7 +62,7 @@ At 100 TB of usable capacity per storage node, capacity alone requires roughly 3
 
 Workload skew matters more than averages. A single popular key can saturate one shard even when global capacity is mostly idle.
 
-## API and semantics
+## API or System Interface
 
 The API carries consistency and conditional-write requirements explicitly.
 
@@ -77,7 +90,7 @@ Deletes write a tombstone rather than immediately removing data. Replicas that m
 
 The service enforces maximum key and value sizes. Large objects belong in blob storage, with the key-value store holding references and metadata.
 
-## High-level architecture
+## High-Level Design
 
 Clients send operations to a stateless coordinator. The coordinator resolves partition ownership, contacts replicas, enforces the requested consistency level, and returns the result.
 
@@ -100,6 +113,11 @@ flowchart LR
 Any healthy node or a separate stateless tier can coordinate an operation. Coordinators cache topology but include ownership epochs so stale routing cannot silently write to retired replicas.
 
 Storage nodes own many virtual partitions. Each partition has replicas on different failure domains.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Partitioning
 
@@ -177,7 +195,7 @@ Version B: { nodeA: 3, nodeB: 3 }
 Neither dominates: return both as siblings.
 ```
 
-The application can merge siblings—for example, unioning a shopping cart—and write a new version that descends from both. For opaque values without merge semantics, expose the conflict or apply a documented deterministic policy.
+The application can merge siblings-for example, unioning a shopping cart-and write a new version that descends from both. For opaque values without merge semantics, expose the conflict or apply a documented deterministic policy.
 
 Version-vector metadata can grow, so prune retired actors and use dotted version vectors or session-scoped identities.
 
@@ -297,7 +315,7 @@ Hashing balances many keys but cannot split one extremely popular key. Mitigatio
 - Sharded logical counters
 - Application-level key salting for workloads that can merge results
 
-Hot writes remain limited by the required serialization semantics. If one key must receive millions of strictly ordered updates per second, the data model—not the cluster size—is the bottleneck.
+Hot writes remain limited by the required serialization semantics. If one key must receive millions of strictly ordered updates per second, the data model-not the cluster size-is the bottleneck.
 
 Monitor request and byte skew by key sample and virtual partition. Capacity-balanced partitions can still be throughput-imbalanced.
 
@@ -371,7 +389,7 @@ Audit administrative reads, topology changes, restores, and bulk scans. Avoid lo
 
 Conditional writes and TTL do not replace authorization. Every operation verifies tenant, resource scope, and quota before fan-out.
 
-## Trade-offs
+## Design Trade-offs
 
 **Leader-based vs. leaderless replication:** leaders simplify ordering and conditional updates. Leaderless replication improves write availability but exposes conflict resolution.
 

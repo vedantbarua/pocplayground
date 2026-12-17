@@ -8,13 +8,15 @@ readTime: 17 min read
 scale: 10 PB · 10M transactions/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed SQL Database?
 
 A distributed SQL database preserves the relational model and transactional guarantees of a traditional database while spreading data and computation across many machines. Applications use tables, indexes, joins, and transactions without manually sharding by customer or region.
 
 The central challenge is combining horizontal scale with strong consistency. Data placement changes, nodes fail, transactions touch several shards, clocks differ, and queries must plan across a constantly changing cluster.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create tables, constraints, and secondary indexes
 - Execute SQL queries and mutations
@@ -26,7 +28,7 @@ The central challenge is combining horizontal scale with strong consistency. Dat
 - Back up, restore, and read historical snapshots
 - Expose schema, query, transaction, and replication diagnostics
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Store ten petabytes and process ten million transactions per second
 - Survive node and zone failures without committed data loss
@@ -39,7 +41,18 @@ The central challenge is combining horizontal scale with strong consistency. Dat
 
 The database can hide physical sharding, but it cannot remove network latency or the cost of global coordination. Schema and access patterns still matter.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed sql database. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume ten petabytes of logical data, three replicas, one trillion rows, and ten million peak transactions per second.
 
@@ -69,7 +82,7 @@ Primary-key order determines row locality. A monotonically increasing key can co
 
 Large values may be split into chunks or placed in an external blob store when transactional inline access is unnecessary.
 
-## High-level architecture
+## High-Level Design
 
 SQL gateways are stateless. Storage nodes own replicated key ranges and participate in transactions.
 
@@ -92,6 +105,11 @@ flowchart LR
 The database partitions the ordered keyspace into contiguous ranges. Each range is replicated by its own consensus group.
 
 Gateways cache range locations and refresh on routing errors. Application traffic can use any healthy gateway.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Range partitioning
 
@@ -528,7 +546,7 @@ Synthetic transactions continuously verify reads, writes, uniqueness, multi-rang
 
 Per-query diagnostics show planning time, scanned rows, network bytes, contention, and spills without exposing literal sensitive values.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Strong consistency vs latency
 

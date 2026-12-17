@@ -8,11 +8,13 @@ readTime: 15 min read
 scale: 100M documents · 1M concurrent editors
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Real-Time Collaborative Editor?
 
 A collaborative editor lets several users view and modify the same document at the same time. Every participant should see changes quickly, cursors should feel live, and concurrent edits should converge without silently losing work.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create, read, rename, and delete documents
 - Edit text and basic rich-text structure concurrently
@@ -22,7 +24,7 @@ A collaborative editor lets several users view and modify the same document at t
 - Preserve version history and restore older versions
 - Share documents with viewer, commenter, and editor roles
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Reflect online edits to collaborators within 200 milliseconds
 - Ensure every client eventually converges to the same document
@@ -33,7 +35,18 @@ A collaborative editor lets several users view and modify the same document at t
 
 Spreadsheets, arbitrary embedded applications, and full document-layout rendering require specialized models and are outside the first version.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the real-time collaborative editor. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 million documents, one million concurrent editors, and an average active user producing two operations per second.
 
@@ -80,7 +93,7 @@ An edit message includes a client ID, monotonically increasing client sequence, 
 
 The client sequence makes retries idempotent. The server acknowledgement returns the authoritative document version and any transformed operation needed for reconciliation.
 
-## High-level architecture
+## High-Level Design
 
 Clients connect to collaboration gateways. A document router directs all operations for one document to its active collaboration session. The session orders operations, persists them, and broadcasts accepted changes.
 
@@ -99,6 +112,11 @@ flowchart LR
 ```
 
 One logical session owns ordering for a document at a time. Sessions are distributed across many servers by document ID. Cold documents have no active session and load from the latest snapshot plus subsequent operations when opened.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Document model
 
@@ -231,7 +249,7 @@ OT assumes a server-ordered history. A CRDT is often preferable when multi-day o
 
 Presence, cursor positions, and selections are ephemeral. Send them through a separate lossy channel and never append them to the durable operation log.
 
-Cursor positions must transform as edits occur. A position includes an affinity—before or after an insertion—so two cursors at the same offset behave predictably when text arrives there.
+Cursor positions must transform as edits occur. A position includes an affinity-before or after an insertion-so two cursors at the same offset behave predictably when text arrives there.
 
 Throttle presence updates and broadcast them only to active document participants. A short TTL removes disconnected users even if a final “leave” event is lost.
 
@@ -326,7 +344,7 @@ Correctness needs property-based and model testing. Generate random concurrent o
 
 Run synthetic collaborators across regions that edit, disconnect, work offline, reconnect, lose permissions, and restore history. Latency dashboards alone cannot detect a rare convergence bug.
 
-## Trade-offs
+## Design Trade-offs
 
 **OT vs. CRDT:** OT keeps state compact and fits centralized ordering but requires complex pairwise transformation. CRDTs merge decentralized work naturally but add identifiers, tombstones, and metadata.
 

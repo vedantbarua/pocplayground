@@ -8,11 +8,13 @@ readTime: 15 min read
 scale: 100 Tbps peak · 10M requests/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Content Delivery Network?
 
 A content delivery network places copies of content near users. It reduces latency, absorbs traffic spikes, lowers origin bandwidth, and provides a controlled security boundary in front of applications and storage systems.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Route users to a healthy nearby edge location
 - Cache HTTP responses according to explicit policy
@@ -22,7 +24,7 @@ A content delivery network places copies of content near users. It reduces laten
 - Expose traffic, cache, and error analytics
 - Protect customers from abusive traffic and volumetric attacks
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Sustain tens of millions of requests per second and 100 Tbps peaks
 - Add minimal latency on cache hits
@@ -33,7 +35,18 @@ A content delivery network places copies of content near users. It reduces laten
 
 Dynamic application execution, full web application firewalls, and global authoritative DNS are adjacent systems. This design includes only the parts required to route and cache content safely.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the content delivery network. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume **10 million requests per second** at peak, **100 Tbps** of egress, and a 95% byte cache-hit ratio.
 
@@ -67,7 +80,7 @@ Configuration changes receive a monotonically increasing version. Edge locations
 
 The control plane never sits in the request path. Edges continue serving from their last known configuration during control-plane outages.
 
-## High-level architecture
+## High-Level Design
 
 The control plane manages customers, certificates, configuration, invalidations, and fleet state. The data plane routes and serves user requests.
 
@@ -87,6 +100,11 @@ flowchart LR
 A point of presence contains load balancers, TLS terminators, cache servers, and security filters. Frequently accessed metadata and small objects may live in memory; larger objects live on local SSDs.
 
 Regional shields provide a second cache tier and collapse misses before they reach customer infrastructure.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Request routing
 
@@ -226,7 +244,7 @@ flowchart LR
 
 Edges maintain the highest applied purge sequence per distribution. A reconnecting edge replays missed events before serving affected content.
 
-Exact-key purges are cheap. Wildcard purges may require a secondary tag index or a generation number. **Surrogate keys** let origins tag related objects—such as every page containing product 42—and invalidate that group efficiently.
+Exact-key purges are cheap. Wildcard purges may require a secondary tag index or a generation number. **Surrogate keys** let origins tag related objects-such as every page containing product 42-and invalidate that group efficiently.
 
 Emergency revocation for private or unsafe content uses a small globally replicated denylist checked before cache lookup. This provides a correctness boundary while normal deletion propagates.
 
@@ -343,7 +361,7 @@ Synthetic probes test DNS, TLS, cache miss, cache hit, range requests, signed ac
 
 Roll out edge software in small rings. Edge bugs have enormous blast radius, so automatic rollback uses customer error rates and protocol failures, not only process crashes.
 
-## Trade-offs
+## Design Trade-offs
 
 **Anycast vs. DNS routing:** anycast provides rapid network failover and simple addresses. DNS offers more deliberate traffic control but reacts through cached records.
 

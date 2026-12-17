@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1T IDs/second · millions of generators · decades of collision-free operation
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Unique ID Generation Platform?
 
 Almost every distributed system needs identifiers for records, events, requests, files, jobs, and user-visible resources. A single database sequence is simple until writes span many shards and regions. Random UUIDs scale easily but may fragment indexes, consume more space, and reveal no useful ordering.
 
 An ID platform must generate identifiers locally at very high throughput while guaranteeing that two healthy generators never issue the same value. It must also survive clock rollback, process restart, network partitions, worker reuse, and regional failover without quietly weakening uniqueness.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Generate globally unique identifiers without a remote call per ID
 - Support roughly time-sortable identifiers for databases and event logs
@@ -27,7 +29,7 @@ An ID platform must generate identifiers locally at very high throughput while g
 - Support migration from database sequences and legacy UUIDs
 - Track format versions for long-term evolution
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Sustain one trillion generated IDs per second globally
 - Local generation below one microsecond at p99 for in-process SDKs
@@ -36,6 +38,17 @@ An ID platform must generate identifiers locally at very high throughput while g
 - Continue safely during a control-plane outage while a lease remains valid
 - Preserve uniqueness across regions, tenants, and restarts
 - Avoid exposing sensitive infrastructure topology in public IDs
+
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed unique id generation platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
 
 ## What an identifier should guarantee
 
@@ -50,7 +63,7 @@ The word “unique” hides several independent properties:
 
 No single format maximizes every property. The platform offers separate internal sortable IDs and public opaque IDs instead of pretending one representation is ideal everywhere.
 
-## Capacity estimation
+## Back-of-the-Envelope Estimation
 
 Assume:
 
@@ -115,7 +128,7 @@ At extreme global volumes, select enough entropy for the full system lifetime, n
 
 Randomness comes from the operating system's cryptographically secure generator. Application pseudo-random libraries and timestamp-seeded generators are forbidden.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -130,6 +143,11 @@ flowchart LR
 ```
 
 The global control plane owns format definitions and assigns non-overlapping region namespaces. Regional allocators lease worker namespaces. SDKs generate IDs locally using time, worker identity, and sequence. The control plane is never consulted for each ID.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Worker namespace allocation
 
@@ -456,7 +474,7 @@ No monitor can observe every ID generated globally without recreating a central 
 
 A collision is a severity-one incident. The response preserves both conflicting records, identifies format and generator provenance, fences the affected namespace, and avoids destructive automatic deduplication.
 
-## Important tradeoffs
+## Design Trade-offs
 
 ### Random versus structured IDs
 
@@ -490,7 +508,7 @@ Time and region bits aid debugging and indexing but leak operational information
 4. Add disconnected-site namespaces, keyed public transformations, collision monitoring, and migration tools.
 5. Mature with automated capacity forecasting, formal layout verification, multi-language conformance tests, and long-term format governance.
 
-## Final design
+## Final Design Recap
 
 The platform separates high-frequency generation from low-frequency coordination. A global registry assigns non-overlapping regional namespaces and publishes immutable format definitions. Regional control planes lease worker namespaces with signed epochs, while in-process SDKs combine version, safe logical time, region, worker, and sequence to produce roughly sortable 128-bit identifiers without a network call.
 

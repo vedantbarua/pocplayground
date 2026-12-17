@@ -8,13 +8,15 @@ readTime: 14 min read
 scale: 5M requests/second · 100K routes
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Global API Gateway?
 
 An API gateway is the controlled entry point between clients and backend services. It terminates public protocols, authenticates callers, selects a route, applies traffic policy, and forwards requests while hiding internal topology.
 
 The gateway is in the critical path of every request. It must provide useful control without becoming a monolith where application logic, tenant configuration, and network failures combine into one large blast radius.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Route requests by hostname, method, path, headers, and API version
 - Terminate TLS and authenticate clients
@@ -25,7 +27,7 @@ The gateway is in the critical path of every request. It must provide useful con
 - Emit metrics, traces, and access logs
 - Support canaries, traffic splitting, and rapid rollback
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Sustain five million requests per second globally
 - Add less than five milliseconds of processing latency at the 99th percentile, excluding backend time
@@ -36,7 +38,18 @@ The gateway is in the critical path of every request. It must provide useful con
 
 Business workflows and arbitrary application code do not belong in the gateway. They remain in backend services where ownership, testing, and scaling are clearer.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the global api gateway. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume a peak of **five million requests per second**, 100,000 configured routes, and an average request plus response size of 20 KB.
 
@@ -76,7 +89,7 @@ The control plane validates references, conflicting routes, timeout budgets, cer
 
 Every snapshot has an ID, checksum, creation time, and previous version. Data-plane nodes activate a snapshot atomically only after all required resources are present. A broken update rolls back by switching one pointer.
 
-## High-level architecture
+## High-Level Design
 
 The control plane manages configuration and fleet intent. The data plane handles traffic and continues independently when control services are unavailable.
 
@@ -97,6 +110,11 @@ flowchart LR
 Gateway instances are stateless with respect to application data. They keep local caches for configuration, keys, discovery, and policy, but every cache can be rebuilt.
 
 Regional fleets reduce client latency and contain failures. The global routing layer sends clients to a nearby healthy region with enough capacity.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Request lifecycle
 
@@ -282,7 +300,7 @@ Rollouts proceed through canary rings and regions. Automated analysis compares r
 
 Nodes write snapshots to durable local storage and verify checksums before activation. On restart during a control-plane outage, a node loads its last valid snapshot instead of starting empty.
 
-Urgent revocations—compromised keys or disabled routes—use a high-priority channel and a small denylist checked independently of ordinary rollout.
+Urgent revocations-compromised keys or disabled routes-use a high-priority channel and a small denylist checked independently of ordinary rollout.
 
 ## Request and response transformation
 
@@ -395,7 +413,7 @@ Synthetic clients continuously test TLS, routing, authentication, rate limiting,
 
 Deploy gateway binaries in small rings with automated rollback. Because every service depends on the gateway, compatibility and blast-radius control matter more than rollout speed.
 
-## Trade-offs
+## Design Trade-offs
 
 **Centralized gateway vs. sidecars:** centralized fleets simplify edge policy and operations. Sidecars provide service-local control but multiply resource use and configuration distribution.
 

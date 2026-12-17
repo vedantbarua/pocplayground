@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100B items/day · 10M decisions/second · 100K reviewers
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Trust and Safety Content Moderation Platform?
 
 A trust and safety platform decides whether user-generated content and behavior may be created, distributed, recommended, monetized, or retained. It must interpret changing policy across languages, regions, media types, and product surfaces while handling adversaries who deliberately try to evade detection.
 
 The central design problem is not simply classification. A production system must combine fast automated signals, product context, human judgment, proportional enforcement, appeals, and evidence preservation. Every decision should be explainable under the policy that was active when it was made.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Moderate text, images, audio, video, live streams, profiles, and links
 - Evaluate content at upload time and continuously after publication
@@ -27,7 +29,7 @@ The central design problem is not simply classification. A production system mus
 - Preserve evidence, decision lineage, and reviewer actions for audits
 - Measure policy prevalence, detection quality, and enforcement consistency
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Handle one hundred billion content items per day and ten million decisions per second
 - Return synchronous upload decisions in under 200 milliseconds at p99
@@ -38,7 +40,18 @@ The central design problem is not simply classification. A production system mus
 - Make decisions reproducible from immutable inputs and policy versions
 - Limit exposure of disturbing material to people who need to review it
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the trust and safety content moderation platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume a large platform receives 100 billion new or updated objects per day. Most objects are small text or metadata records, while video dominates storage and compute.
 
@@ -54,7 +67,7 @@ Assume a large platform receives 100 billion new or updated objects per day. Mos
 
 Run inexpensive checks on every item, reserve expensive models for risky items, and reuse features across policies. Video analysis should sample frames adaptively instead of processing every frame at maximum resolution.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 Content {
@@ -80,7 +93,7 @@ Decision {
 
 Content is mutable, but a moderation decision points to an immutable content version, feature snapshot, model version, and policy version. This lineage makes appeals and audits reproducible.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -107,6 +120,11 @@ flowchart TB
 ```
 
 The synchronous path makes the smallest safe decision necessary for publication. The asynchronous path performs deeper analysis, reacts to new context, and can change distribution or enforcement later.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Policy lifecycle
 
@@ -244,7 +262,7 @@ The decision engine maps evidence to the least restrictive effective action.
 | Restrict account | Repeated or severe actor-level violations |
 | Preserve and escalate | A specialized legal or safety workflow is required |
 
-Separate content decisions from account penalties. An account penalty should use a versioned policy over prior upheld decisions, severity, recency, and exceptions—not an opaque sum that cannot be explained.
+Separate content decisions from account penalties. An account penalty should use a versioned policy over prior upheld decisions, severity, recency, and exceptions-not an opaque sum that cannot be explained.
 
 ## Human review queues
 
@@ -373,7 +391,7 @@ Suggested service objectives include p99 synchronous decisions below 200 millise
 
 Use privacy-safe, stratified samples for quality measurement. Removal rate is an unsafe optimization target: a system can raise it by over-enforcing while making the platform worse.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Automation versus human judgment
 
@@ -399,7 +417,7 @@ More context can improve accuracy but expands access to sensitive data. Assemble
 4. Add behavioral graphs, virality-aware containment, and regional review planes.
 5. Optimize with calibrated ensembles, active learning, automated policy replay, and capacity isolation.
 
-## Final design
+## Final Design Recap
 
 The platform uses a low-latency gateway for immediate safety decisions and a durable event pipeline for deeper multimodal analysis. Versioned models produce signals; an independently versioned policy engine turns those signals into proportional actions. Uncertain and consequential cases flow through skill-aware human review, while an idempotent orchestrator applies decisions across product services.
 

@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10M users · 100B events/day · exabytes of governed data
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an Enterprise Data Loss Prevention Platform?
 
 An enterprise data loss prevention platform identifies sensitive information and controls how it moves through endpoints, browsers, email, SaaS applications, networks, and cloud storage. It must stop genuine leaks without interrupting normal work every time an employee copies a customer number or shares an internal document.
 
 The system operates across two very different paths. Inline controls must decide within milliseconds whether to allow an action. Asynchronous discovery scans enormous repositories, correlates behavior over time, and opens incidents for investigation. Both paths must evaluate the same versioned policy and produce explainable evidence.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Discover sensitive data in files, messages, databases, SaaS records, and object stores
 - Inspect uploads, downloads, email, clipboard, printing, removable media, and sharing changes
@@ -27,7 +29,7 @@ The system operates across two very different paths. Inline controls must decide
 - Support exceptions, appeals, remediation, and time-bounded overrides
 - Measure coverage, false positives, policy effectiveness, and agent health
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Process one hundred billion telemetry and inspection events per day
 - Make common inline decisions in under 100 milliseconds at p99
@@ -38,7 +40,18 @@ The system operates across two very different paths. Inline controls must decide
 - Make every action reproducible from immutable inputs and policy versions
 - Avoid turning endpoint agents into a new exfiltration or privilege-escalation path
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the enterprise data loss prevention platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume ten million protected users, hundreds of millions of governed data objects, and one hundred billion daily events. Most events contain metadata only; a smaller fraction require content extraction or inline inspection.
 
@@ -66,7 +79,7 @@ Separate four layers that are often incorrectly combined:
 
 A document can remain classified as confidential while different actions are allowed for its owner, an approved partner, and an unknown personal account.
 
-## Data model
+## Defining the Core Entities
 
 ```text
 DataAsset {
@@ -92,7 +105,7 @@ Decision {
 
 Evidence references are immutable and access-controlled. The current incident view is a projection over append-only activity, finding, decision, and remediation events.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -116,6 +129,11 @@ flowchart TB
 ```
 
 The control plane compiles human-readable policy into signed artifacts. Enforcement points use those artifacts locally when possible and call regional decision services for context that changes quickly.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Policy model and lifecycle
 
@@ -423,7 +441,7 @@ Removal or block counts are not success metrics. A useful program reduces confir
 
 Suggested service objectives include p99 local inline decisions below 100 milliseconds, 99.99% decision-path availability, 99% of healthy agents on a current policy bundle within 15 minutes, and critical public exposures surfaced within five minutes.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Endpoint inspection versus centralized inspection
 
@@ -453,7 +471,7 @@ A shared policy language improves consistency. Regional overlays handle law and 
 4. Expand to regional cells, behavior context, privacy-preserving analytics, and dedicated tenant isolation.
 5. Mature with continuous policy simulation, adaptive response, coverage verification, and measurable false-positive budgets.
 
-## Final design
+## Final Design Recap
 
 The platform combines local, low-latency enforcement with asynchronous repository discovery and behavioral correlation. Sandboxed extractors produce versioned findings, while a separate policy engine evaluates content, actor, device, destination, and action context. Signed policy bundles allow safe local decisions, and regional services supply rapidly changing context without centralizing every byte.
 

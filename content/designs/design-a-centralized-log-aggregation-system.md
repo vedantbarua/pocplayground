@@ -8,13 +8,15 @@ readTime: 15 min read
 scale: 10 PB/day · 100M events/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Centralized Log Aggregation System?
 
 A centralized log system collects events from applications, infrastructure, and security tools so engineers can search failures, investigate incidents, build dashboards, and satisfy audit requirements.
 
 The system must accept enormous write volume while supporting selective, low-latency reads. These goals conflict: indexing every field makes search flexible but dramatically increases storage and compute cost. A practical design separates durable ingestion from asynchronous parsing, indexing, and tiered retention.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Ingest structured and unstructured logs from many sources
 - Search recent logs by time, service, severity, trace ID, and indexed fields
@@ -25,7 +27,7 @@ The system must accept enormous write volume while supporting selective, low-lat
 - Redact or tokenize sensitive fields
 - Export selected logs for compliance or external analysis
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Sustain 100 million events per second globally
 - Acknowledge accepted events without losing them
@@ -38,7 +40,18 @@ The system must accept enormous write volume while supporting selective, low-lat
 
 Logs are diagnostic data, not a transactional database. The platform favors durable, at-least-once ingestion and explicitly handles duplicates rather than coordinating every producer in a global transaction.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the centralized log aggregation system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume an average compressed event size of one kilobyte and 100 million events per second at peak.
 
@@ -83,7 +96,7 @@ Each event receives a tenant, source, ingestion time, and event ID. Producer tim
 
 Reject individual malformed records without necessarily rejecting the whole batch. Return bounded error details so a single bad event cannot create a huge response.
 
-## High-level architecture
+## High-Level Design
 
 The write path accepts and buffers logs quickly. Independent consumers normalize, redact, index, archive, alert, and calculate usage.
 
@@ -106,6 +119,11 @@ flowchart LR
 The durable event bus decouples producers from downstream systems. A search outage does not immediately become an application outage; events accumulate until indexing recovers.
 
 Raw or minimally transformed logs reach object storage independently of the search index, providing a durable replay source.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Collection agents
 
@@ -389,7 +407,7 @@ Track:
 
 Synthetic producers continuously emit uniquely identifiable events in every region. Probes verify that those events appear in hot search, cold storage, and alert results within their service-level objectives.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Index everything vs control cost
 

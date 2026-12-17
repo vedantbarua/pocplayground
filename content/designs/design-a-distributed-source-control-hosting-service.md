@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100M repositories · 10M fetches/minute
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Source Control Hosting Service?
 
 A source control hosting service stores versioned code repositories and supports clone, fetch, push, branching, tags, code review, automation, and access control. Developers keep local history, while the hosted service provides a shared source of truth and collaboration layer.
 
-The underlying version-control model is content-addressed and mostly immutable. The difficult state is small and mutable: branch and tag references. A correct design exploits this asymmetry—store immutable objects cheaply, coordinate reference updates strongly, and build search, review, and automation asynchronously.
+The underlying version-control model is content-addressed and mostly immutable. The difficult state is small and mutable: branch and tag references. A correct design exploits this asymmetry-store immutable objects cheaply, coordinate reference updates strongly, and build search, review, and automation asynchronously.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create, fork, archive, transfer, and delete repositories
 - Clone and fetch repository history efficiently
@@ -27,7 +29,7 @@ The underlying version-control model is content-addressed and mostly immutable. 
 - Generate source archives and raw-file downloads
 - Support backups, mirrors, and disaster recovery
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Host 100 million repositories
 - Serve ten million fetches per minute
@@ -40,7 +42,18 @@ The underlying version-control model is content-addressed and mostly immutable. 
 
 The service preserves repository state. It does not make every build reproducible or every submitted change safe; policy and continuous integration provide those additional controls.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed source control hosting service. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 million repositories, ten billion immutable objects, and ten million peak fetches per minute.
 
@@ -109,7 +122,7 @@ The old object ID makes the reference update a compare-and-swap. A concurrent pu
 
 Native push combines object upload, reference commands, signatures, and status reporting in a streamed protocol.
 
-## High-level architecture
+## High-Level Design
 
 Repository storage is separated from collaboration metadata and asynchronous derived systems.
 
@@ -129,6 +142,11 @@ flowchart LR
 ```
 
 The repository service owns canonical objects and refs. Search and review projections can lag without changing repository correctness.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Metadata and object partitioning
 
@@ -567,7 +585,7 @@ Synthetic repositories continuously test clone, shallow fetch, partial clone, pu
 
 Provide push diagnostics that separate authentication, object validation, branch policy, conflict, and storage failures.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Immutable objects vs mutable references
 

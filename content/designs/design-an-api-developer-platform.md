@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 10M developers · 1M APIs · 100B requests/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an API Developer Platform?
 
 An API developer platform gives developers one place to discover APIs, read accurate documentation, register applications, obtain credentials, test against sandboxes, monitor usage, request higher limits, and migrate across versions. API owners use it to publish specifications, approve access, announce changes, and understand adoption.
 
 The difficult part is connecting documentation to runtime truth. A portal can display stale schemas, issue credentials broader than intended, expose private APIs through search, or claim a sandbox behavior that production does not share. The platform must govern the full API lifecycle without sitting in the latency-sensitive request path.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Register API products, services, owners, and environments
 - Publish versioned API specifications and documentation
@@ -29,7 +31,7 @@ The difficult part is connecting documentation to runtime truth. A portal can di
 - Generate SDKs and code examples from approved specifications
 - Support support tickets, incidents, and status communication
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support ten million developers and one million registered APIs
 - Govern clients producing 100 billion requests per day
@@ -40,7 +42,18 @@ The difficult part is connecting documentation to runtime truth. A portal can di
 - Prevent secrets from appearing in logs, code samples, or browser storage
 - Make documentation and runtime versions traceable
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the api developer platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one million API versions, ten million developers, fifty million registered applications, and hourly usage aggregates.
 
@@ -56,7 +69,7 @@ Assume one million API versions, ten million developers, fifty million registere
 
 Runtime metering is high volume, but developer-facing views use aggregates. Never query raw gateway logs synchronously for a dashboard page.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 ApiProduct {
@@ -87,7 +100,7 @@ Credential {
 
 An application is the unit of runtime identity, authorization, quotas, and analytics. Developer accounts own and manage applications but should not use personal credentials in production.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -110,6 +123,11 @@ flowchart LR
 ```
 
 The developer platform publishes configuration to runtime gateways and identity systems. Production request authorization uses local runtime state, not a synchronous portal call.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## API registration
 
@@ -578,7 +596,7 @@ Track:
 
 Useful SLOs include 99.99% catalog and credential-management availability, emergency credential revocation reaching 99.9% of regional gateways within 30 seconds, and every published code sample passing automated validation against its declared sandbox version.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -601,7 +619,7 @@ Useful SLOs include 99.99% catalog and credential-management availability, emerg
 
 Start by making specifications, owners, and runtime identity explicit. A beautiful portal cannot compensate for credentials with unclear scope or documentation that does not match production.
 
-## Final design
+## Final Design Recap
 
 Maintain a governed API registry containing immutable specifications, ownership, lifecycle, visibility, and policy. Compile those versions into documentation, tested examples, SDKs, sandbox scenarios, and signed runtime configuration. Represent every integration as an organization-owned application with explicit grants, scopes, plans, and rotatable credentials. Keep portal services outside the production request path, distributing short-lived or signed authorization state to regional gateways while ingesting privacy-minimized usage events asynchronously.
 

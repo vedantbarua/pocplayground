@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1B verifications/year · 100K checks/second · 200 countries and territories
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Digital Identity Verification Platform?
 
 A digital identity verification platform helps a relying product determine whether a person or business is real, whether supplied evidence is authentic, and whether the applicant satisfies a defined policy. It may be used during account opening, age assurance, marketplace onboarding, account recovery, regulated transactions, or periodic reverification.
 
 The system does not prove identity with absolute certainty. It gathers evidence, measures risk, and produces a time-bounded decision under a particular policy. The difficult part is combining documents, biometrics, external data, device signals, and human judgment without turning a highly sensitive dataset into a permanent centralized liability.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create verification sessions from a tenant-defined policy
 - Capture identity documents, selfies, video, and business records
@@ -27,7 +29,7 @@ The system does not prove identity with absolute certainty. It gathers evidence,
 - Return signed decisions and privacy-minimized verified attributes
 - Support appeals, corrections, reverification, deletion, and audit exports
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Support one billion verification sessions per year with large event-driven spikes
 - Return automated decisions within 30 seconds at p95 when dependencies are healthy
@@ -38,7 +40,18 @@ The system does not prove identity with absolute certainty. It gathers evidence,
 - Degrade safely when a provider, model, or review queue is unavailable
 - Minimize retention, human exposure, and downstream sharing of raw evidence
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the digital identity verification platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 One billion annual sessions average about 32 sessions per second, but onboarding campaigns, deadlines, and regional launches can produce peaks thousands of times higher. Individual sessions create many operations: uploads, extraction, model inference, provider checks, and review events.
 
@@ -74,7 +87,7 @@ Separate four concepts:
 
 An authentic document can belong to another person, and a correctly identified person may still be ineligible for a product. Keeping these layers separate makes decisions explainable and reusable.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 VerificationSession {
@@ -100,7 +113,7 @@ Decision {
 
 Immutable evidence versions and append-only check results preserve lineage. Mutable session state is only a projection over durable events.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -125,6 +138,11 @@ flowchart TB
 ```
 
 The control plane manages tenants, policies, keys, provider routing, and audit configuration. Regional data planes capture and process evidence within residency boundaries.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Session creation
 
@@ -154,7 +172,7 @@ Client SDKs guide applicants through document selection, image quality, glare, f
 
 Upload directly to a regional evidence edge through short-lived signed URLs. Use multipart uploads for video, content hashes for integrity, strict size limits, and resumable transfer. Do not place raw images in API logs or general message queues.
 
-Accessibility and fallback paths are essential. A user who cannot complete a motion-based liveness flow, use a particular camera, or present a standard document needs an alternative appropriate to the policy—not an unexplained rejection.
+Accessibility and fallback paths are essential. A user who cannot complete a motion-based liveness flow, use a particular camera, or present a standard document needs an alternative appropriate to the policy-not an unexplained rejection.
 
 ## Evidence ingestion and normalization
 
@@ -431,7 +449,7 @@ Measure false acceptance and false rejection using carefully governed, represent
 
 Suggested objectives include 99.99% session-creation availability, p99 upload authorization below 200 milliseconds, 95% of fully automated sessions decided within 30 seconds, and 99.9% of deletion workflows completed within policy deadlines.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Accuracy versus completion
 
@@ -461,7 +479,7 @@ Automation gives speed and consistency; reviewers resolve edge cases. Human acce
 4. Expand into regional cells, business verification, reusable claims, and privacy-preserving duplicate detection.
 5. Mature with continuous evaluation, policy replay, adaptive provider routing, accessibility fallbacks, and automated quality safeguards.
 
-## Final design
+## Final Design Recap
 
 The platform treats verification as a durable, policy-versioned evidence workflow. Regional capture edges place documents and biometrics into encrypted vaults, isolated pipelines derive narrowly scoped signals, and a decision engine combines those results under an immutable assurance policy. Ambiguous cases receive minimum-necessary human review rather than opaque automated rejection.
 

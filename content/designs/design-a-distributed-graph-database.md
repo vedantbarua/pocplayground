@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100T edges · 10B vertices · 10M queries/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Graph Database?
 
 A distributed graph database stores entities as vertices and relationships as edges. It supports workloads such as fraud networks, identity graphs, recommendations, access control, knowledge graphs, network topology, and supply-chain analysis.
 
 The difficult part is locality. A relational lookup can target a known partition, but a graph traversal discovers its next partitions while it runs. High-degree vertices create hotspots, relationships cross shard boundaries, and multi-hop queries can expand from one vertex to millions of candidates.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create, update, and delete vertices and directed or undirected edges
 - Store labels and typed properties on vertices and edges
@@ -27,7 +29,7 @@ The difficult part is locality. A relational lookup can target a known partition
 - Run large offline graph algorithms
 - Explain query plans and traversal costs
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Store ten billion vertices and one hundred trillion edges
 - Sustain ten million point and traversal queries per second
@@ -38,7 +40,18 @@ The difficult part is locality. A relational lookup can target a known partition
 - Scale storage and query execution independently where practical
 - Keep graph repartitioning online
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed graph database. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume ten billion vertices, one hundred trillion edges, 100 bytes per vertex, and 40 bytes per compressed edge before replication and indexes.
 
@@ -79,7 +92,7 @@ graph LR
 
 Use opaque immutable IDs. Human-readable names and external identifiers live in properties and unique indexes because they can change.
 
-## API examples
+## API or System Interface
 
 ```http
 POST /v1/transactions
@@ -112,7 +125,7 @@ LIMIT 20
 
 Parameterized queries are required for plan caching and injection safety.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -132,6 +145,11 @@ flowchart LR
 ```
 
 Storage shards own transactional records and adjacency lists. Coordinators build distributed plans but do not become the source of truth for graph data.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Physical storage layout
 
@@ -477,7 +495,7 @@ Track:
 
 Useful SLOs include 99.99% point-write availability, 99.9% of bounded one-hop queries under 20 milliseconds, and zero acknowledged transactions lost after a single-zone failure.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -500,7 +518,7 @@ Useful SLOs include 99.99% point-write availability, 99.9% of bounded one-hop qu
 
 Start with explicit traversal limits and a narrow transaction model. Unlimited graph expressiveness is easy to expose and difficult to operate predictably.
 
-## Final design
+## Final Design Recap
 
 Partition vertices by tenant and stable ID across replicated consensus shards, storing outgoing adjacency with source vertices and incoming adjacency with destinations. Keep adjacency in compressed immutable blocks plus small mutable deltas, while properties and secondary indexes use transactional versioned records. Plan queries from selective indexed anchors, group frontier expansion by shard, push filters to storage, and enforce hard budgets on edges, memory, time, and fan-out. Coordinate multi-shard edge mutations through durable transactions, split supernodes behind versioned adjacency directories, and isolate full-graph algorithms in a snapshot-based analytical plane.
 

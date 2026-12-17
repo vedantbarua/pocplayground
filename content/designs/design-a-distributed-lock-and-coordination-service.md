@@ -8,13 +8,15 @@ readTime: 15 min read
 scale: 1M active sessions · 100K operations/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Distributed Lock and Coordination Service?
 
 Distributed systems often need one process to own a responsibility at a time: lead a shard, run a scheduled task, modify a resource, or publish one configuration. A coordination service provides a small strongly consistent namespace for locks, leases, membership, leader election, and change notification.
 
 The hard problem is not returning “lock acquired.” It is ensuring a process that pauses, loses its lease, or becomes partitioned cannot continue acting as the owner indefinitely.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create, read, update, and delete small coordination records
 - Acquire and release named locks
@@ -24,7 +26,7 @@ The hard problem is not returning “lock acquired.” It is ensuring a process 
 - Support leader election and service membership
 - Perform atomic compare-and-set and small transactions
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Provide linearizable writes and reads when requested
 - Never grant two valid owners the same lock epoch
@@ -35,7 +37,18 @@ The hard problem is not returning “lock acquired.” It is ensuring a process 
 
 The service is not a general database, queue, cache, or blob store. Values remain small and workloads remain coordination-focused.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the distributed lock and coordination service. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one million active sessions, 100,000 operations per second at peak, 10 million keys, and values capped at 1 MB with a much smaller normal size.
 
@@ -51,7 +64,7 @@ Heartbeat and watch traffic can dominate business operations. Clients should mul
 
 Consensus throughput is limited by leader CPU, durable log latency, and replication bandwidth. Horizontal scale comes from independent coordination cells or shards, not from adding unlimited followers to one consensus group.
 
-## API and semantics
+## API or System Interface
 
 The underlying API exposes versioned keys and transactions.
 
@@ -84,7 +97,7 @@ ELSE get(/locks/report-42)
 
 Transactions are intentionally bounded by operation count, value size, and execution time. Arbitrary user code cannot run inside consensus.
 
-## High-level architecture
+## High-Level Design
 
 Each coordination cell is a small consensus group, typically three or five nodes across failure zones. Clients reach a router that resolves the namespace to a cell and forwards writes to its leader.
 
@@ -105,6 +118,11 @@ flowchart LR
 The replicated log is the source of truth. Every committed command applies deterministically to each node’s state machine. Watch events derive from committed revisions, never from speculative writes.
 
 The control plane assigns namespaces to cells and manages placement. It is not involved in ordinary operations after routers cache the cell map.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Consensus and linearizability
 
@@ -377,7 +395,7 @@ Audit lock administration, forced lease revocation, membership changes, snapshot
 
 Validate node identity before allowing replication. An unauthorized node joining a quorum would receive the full coordination state.
 
-## Trade-offs
+## Design Trade-offs
 
 **Consensus vs. availability:** linearizable coordination requires a quorum and becomes unavailable in a minority partition. Returning success from both sides would break exclusive ownership.
 

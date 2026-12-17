@@ -8,11 +8,13 @@ readTime: 14 min read
 scale: 100M daily users · 5B messages/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
 
-A chat system lets people exchange messages with low perceived latency across direct conversations and groups. The difficult parts are not the text box—they are maintaining millions of long-lived connections, defining message order, synchronizing multiple devices, and recovering cleanly from partial failure.
+### What is a Real-Time Chat System?
 
-### Functional requirements
+A chat system lets people exchange messages with low perceived latency across direct conversations and groups. The difficult parts are not the text box-they are maintaining millions of long-lived connections, defining message order, synchronizing multiple devices, and recovering cleanly from partial failure.
+
+### Core Functional Requirements
 
 - Send and receive one-to-one and group messages
 - Preserve a stable order within each conversation
@@ -22,7 +24,7 @@ A chat system lets people exchange messages with low perceived latency across di
 - Deliver notifications when recipients are offline
 - Attach images and files
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Deliver online messages in under 200 milliseconds at the 99th percentile
 - Keep accepted messages durable
@@ -33,22 +35,33 @@ A chat system lets people exchange messages with low perceived latency across di
 
 Full-text search, voice calls, public channels, and end-to-end encryption key management are extensions rather than first-version requirements.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the real-time chat system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 million daily users, 50 messages per user per day, and 10% of users connected at the busiest moment.
 
 | Resource | Average | Peak assumption |
 | --- | ---: | ---: |
 | Messages sent | 58,000/second | 500,000/second |
-| Concurrent connections | — | 10 million |
+| Concurrent connections | - | 10 million |
 | Text written at 1 KB/message | 5 TB/day | Before replication |
-| Connection memory at 10 KB/session | — | ~100 GB across gateways |
+| Connection memory at 10 KB/session | - | ~100 GB across gateways |
 
 Delivery events, indexes, reactions, and replication multiply the storage footprint. Media dominates bytes and belongs in object storage rather than the message database.
 
 One sent group message can produce thousands of deliveries. Capacity planning must measure both **messages accepted** and **recipient deliveries**.
 
-## Client protocols and APIs
+## API or System Interface
 
 Clients use HTTPS for history, conversation management, and media upload. A WebSocket carries live messages and ephemeral events after authentication.
 
@@ -77,7 +90,7 @@ The idempotency key makes a timeout safe to retry. The server-generated conversa
 
 WebSocket events carry a monotonically increasing per-user stream position. After reconnecting, a device requests events after its last committed position and repairs any gap through the sync API.
 
-## High-level architecture
+## High-Level Design
 
 Connection gateways terminate WebSockets and maintain session state. The message service validates membership, assigns order, stores the message, and publishes a durable event. Fan-out workers route that event to online sessions or offline notification processing.
 
@@ -96,6 +109,11 @@ flowchart LR
 ```
 
 The durable message event log separates acceptance from delivery. Once the message and event are committed, fan-out may retry without asking the sender to resend.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Managing connections
 
@@ -295,7 +313,7 @@ Synthetic clients should continuously send, receive, reconnect, and synchronize 
 
 Deploy protocol changes with explicit versions. Mobile clients may remain old for months, so gateways and event schemas need a compatibility window.
 
-## Trade-offs
+## Design Trade-offs
 
 **WebSocket vs. polling:** WebSockets give low-latency bidirectional delivery with efficient steady-state traffic, but require connection management and careful backpressure. Long polling is operationally simpler but adds repeated request overhead and latency.
 
@@ -307,4 +325,4 @@ Deploy protocol changes with explicit versions. Mobile clients may remain old fo
 
 **Rich presence vs. cost:** detailed live state feels responsive but creates enormous fan-out and privacy concerns. Coarse, scoped, ephemeral presence is more sustainable.
 
-The central design is a durable ordered conversation log plus a separate best-effort real-time delivery layer. Connections may disappear, notifications may be delayed, and presence may be wrong—but accepted messages and synchronization must remain correct.
+The central design is a durable ordered conversation log plus a separate best-effort real-time delivery layer. Connections may disappear, notifications may be delayed, and presence may be wrong-but accepted messages and synchronization must remain correct.

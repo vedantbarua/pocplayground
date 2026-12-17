@@ -8,11 +8,13 @@ readTime: 13 min read
 scale: 2M queries/second · 100M suggestions
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is Search Autocomplete?
 
 Search autocomplete predicts useful queries while a person is still typing. The interface feels small, but every keystroke may trigger a request, latency is immediately visible, and weak suggestions can expose private or unsafe content.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Return the top suggestions for a text prefix
 - Rank suggestions by popularity, quality, freshness, and context
@@ -21,7 +23,7 @@ Search autocomplete predicts useful queries while a person is still typing. The 
 - update suggestions from recent search activity
 - Remove blocked, unsafe, or legally restricted suggestions quickly
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Respond within 50 milliseconds at the 99th percentile
 - Sustain roughly two million requests per second at peak
@@ -31,7 +33,18 @@ Search autocomplete predicts useful queries while a person is still typing. The 
 
 Executing the final search and ranking its documents are separate problems. This system returns query suggestions, not search results.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the search autocomplete. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 200 million daily active users, 10 search sessions per user, and five autocomplete requests per session. That produces **10 billion requests per day**, or approximately 116,000 requests per second on average. Global peaks can reach 15–20 times the average, so design for **two million requests per second**.
 
@@ -45,7 +58,7 @@ Assume 200 million daily active users, 10 search sessions per user, and five aut
 
 Responses are small, often below 2 KB. Compute, memory bandwidth, and request overhead matter more than network throughput. A 90% edge-cache hit rate reduces origin traffic from two million to 200,000 requests per second.
 
-## API design
+## API or System Interface
 
 The client waits for a short debounce interval after a keystroke, cancels obsolete requests, and sends the normalized prefix plus limited context.
 
@@ -68,7 +81,7 @@ The server caps prefix length and result count. Requests below a minimum prefix 
 
 The API should not include raw user identity in shared cache keys. Personal results are added in a separate stage after retrieving globally safe candidates.
 
-## High-level architecture
+## High-Level Design
 
 The system has two paths. The offline and streaming pipelines build suggestion data. The serving path reads immutable index snapshots and a small real-time overlay.
 
@@ -89,6 +102,11 @@ flowchart LR
 ```
 
 Suggestion servers keep the active index in memory. New snapshots are built outside the serving fleet, validated, and loaded atomically. This prevents partial updates from exposing inconsistent indexes.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Normalization
 
@@ -166,7 +184,7 @@ flowchart LR
 
 Bot traffic, repeated identical searches, and anomalous sources are removed before counting. Differential privacy or minimum cohort thresholds can reduce the chance of rare user queries becoming identifiable suggestions.
 
-Only queries crossing a minimum number of distinct, trusted users should enter the global corpus. Sensitive patterns—emails, phone numbers, account IDs, addresses, and secrets—must be filtered before storage as well as before publication.
+Only queries crossing a minimum number of distinct, trusted users should enter the global corpus. Sensitive patterns-emails, phone numbers, account IDs, addresses, and secrets-must be filtered before storage as well as before publication.
 
 ## Freshness and index updates
 
@@ -270,7 +288,7 @@ Product quality needs separate measurement:
 
 Run offline relevance tests on a versioned evaluation set and online experiments on a small traffic slice. Engagement alone is not sufficient; a sensational suggestion may attract clicks while reducing trust.
 
-## Trade-offs
+## Design Trade-offs
 
 **Trie vs. finite-state transducer:** tries are easier to understand and update. FSTs compress static corpora better but favor immutable rebuilds.
 

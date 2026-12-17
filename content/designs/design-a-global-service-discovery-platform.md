@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100M service instances · 10B lookups/second · millions of endpoint changes/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Global Service Discovery Platform?
 
 A service discovery platform answers a deceptively simple question: where should a client send a request for a logical service name right now?
 
 In a large system, instances start, stop, move, fail health checks, drain for deployment, and become unreachable from particular networks. A static address list becomes stale immediately. Discovery must maintain a trustworthy view of service membership, distribute changes quickly, prefer nearby healthy capacity, and remain useful when the control plane is impaired.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Register service instances with identity, address, port, protocol, zone, region, version, and metadata
 - Renew registrations through leases and remove expired instances
@@ -27,7 +29,7 @@ In a large system, instances start, stop, move, fail health checks, drain for de
 - Preserve a last-known-good view during control-plane failures
 - Expose provenance, freshness, and reasons for endpoint eligibility
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Lookup availability of at least 99.999%
 - Local cached lookup latency below 1 millisecond at p99
@@ -37,13 +39,24 @@ In a large system, instances start, stop, move, fail health checks, drain for de
 - Bounded stale routing after instance failure or drain
 - Horizontal scaling to millions of changes and billions of lookups
 
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the global service discovery platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
 ## Scope and assumptions
 
 The platform discovers network endpoints for internal services. It does not replace a load balancer, service mesh, deployment orchestrator, DNS authority, or identity provider. It integrates with those systems and provides the membership data they consume.
 
 The design assumes most workloads run in orchestrated environments, but it also supports virtual machines, appliances, and externally managed endpoints. A service can expose several ports and protocols. An endpoint belongs to one administrative region and failure domain at a time.
 
-## Capacity estimation
+## Back-of-the-Envelope Estimation
 
 Assume:
 
@@ -81,7 +94,7 @@ Strong consistency is required within the authoritative shard for registration s
 
 Each endpoint-set update has a monotonically increasing revision. Watch clients apply snapshots and deltas in order. A client detecting a revision gap requests a fresh snapshot instead of guessing how to repair state.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -100,7 +113,12 @@ flowchart LR
 
 The write path is regional and authoritative. A replicated change log feeds materialized views optimized for different query patterns. Applications normally resolve through a node-local agent or sidecar so the global lookup volume never reaches the control plane directly.
 
-## Core data model
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
+
+## Defining the Core Entities
 
 ### Service
 
@@ -457,7 +475,7 @@ Streaming updates can be lost through bugs, corruption, or operator mistakes. Co
 
 Mismatch repair writes a normal revisioned change rather than mutating replicas out of band. This preserves ordering and makes remediation auditable.
 
-## Important tradeoffs
+## Design Trade-offs
 
 ### Push versus pull
 
@@ -487,7 +505,7 @@ Arbitrary metadata enables flexible routing but increases cardinality, privacy r
 4. Add hierarchical fan-out, urgent invalidation, fenced regional failover, and automated reconciliation.
 5. Mature with shadow evaluation, policy simulation, adaptive capacity weighting, and continuous correctness audits.
 
-## Final design
+## Final Design Recap
 
 The platform separates authoritative membership from the high-volume lookup path. Regional replicated shards validate identity, own leases, fence stale workloads, and append ordered membership changes. Stream processors compile those changes with health and routing policy into compact endpoint views. A hierarchical watch tier distributes snapshots and deltas to node-local agents, which answer application lookups from memory and preserve last-known-good state during outages.
 

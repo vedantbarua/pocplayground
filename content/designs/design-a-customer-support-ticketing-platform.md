@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1B conversations · 100M messages/day · 1M concurrent agents
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Customer Support Ticketing Platform?
 
 A customer support platform converts requests from many channels into durable conversations that agents can triage, answer, escalate, and resolve. It keeps customer context, ownership, response deadlines, internal collaboration, automation, and reporting consistent across email, chat, web forms, messaging, and voice.
 
 The difficult part is not storing messages. The same customer can contact several channels at once, inbound providers retry deliveries, multiple agents can edit the same ticket, SLA clocks depend on business calendars, and automated actions must not send duplicate or contradictory replies.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Accept requests from email, chat, web, messaging, social, and voice
 - Normalize channel events into one conversation model
@@ -29,7 +31,7 @@ The difficult part is not storing messages. The same customer can contact severa
 - Expose customer history and approved business context
 - Preserve audit history, retention, and export controls
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Store one billion conversations and process 100 million messages daily
 - Support one million concurrently active agents
@@ -40,7 +42,18 @@ The difficult part is not storing messages. The same customer can contact severa
 - Make automation actions deterministic and auditable
 - Respect regional data residency and deletion policies
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the customer support ticketing platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 million messages per day, five attachments for every hundred messages, and an average normalized message size of four kilobytes.
 
@@ -56,7 +69,7 @@ Assume 100 million messages per day, five attachments for every hundred messages
 
 Inbound volume is highly bursty. A product outage can create a correlated spike across every channel while agent capacity remains fixed.
 
-## Core data model
+## Defining the Core Entities
 
 ```text
 Conversation {
@@ -80,7 +93,7 @@ Conversation IDs and message IDs are opaque and immutable. Provider IDs are exte
 
 Messages are append-only. Editing or redacting content creates a new version and an audit event rather than silently changing history.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -103,6 +116,11 @@ flowchart LR
 ```
 
 Channel ingestion is independent from search, analytics, and automation. If derived systems fail, accepted customer messages remain durable and are processed later.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Omnichannel ingestion
 
@@ -512,7 +530,7 @@ Track:
 
 Useful SLOs include 99.99% durable inbound acceptance, 99.9% of live chat messages delivered to the regional conversation log within one second, and zero duplicate customer replies from platform retries.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -535,7 +553,7 @@ Useful SLOs include 99.99% durable inbound acceptance, 99.9% of live chat messag
 
 Start with durable message provenance and idempotent outbound delivery. A polished agent interface cannot recover trust after the platform loses a customer request or sends the same reply repeatedly.
 
-## Final design
+## Final Design Recap
 
 Use channel adapters to authenticate and durably ingest provider events, then normalize them into append-only tenant-scoped conversations with conservative identity and threading rules. Drive routing, SLA timers, automation, search, analytics, and realtime updates from an immutable conversation event stream. Protect agent mutations with optimistic concurrency, execute outbound replies through a transactional outbox, and assign stable idempotency keys to every external effect. Keep search and analytics derived from an authoritative transactional store, and isolate each tenant's messages, attachments, indexes, and keys in an approved home region.
 

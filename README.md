@@ -34,6 +34,23 @@ scale: 1B messages/day
 
 Write the article in normal Markdown. Add architecture diagrams with fenced `mermaid` blocks. The homepage, archive, article route, metadata, and table of contents are generated automatically.
 
+Design documents follow an interview-led structure: understanding the problem, core requirements, explicit scope, planning, estimation, entities and interfaces, a high-level design, focused deep dives, trade-offs, and a final recap. After adding or editing documents, normalize the collection with:
+
+```bash
+npm run format:designs
+```
+
+The formatter preserves each article's technical content while applying the shared section language and interview flow.
+
+Run the senior-depth audit before publishing:
+
+```bash
+npm run audit:designs
+npm run audit:mermaid
+```
+
+The audit enforces a meaningful minimum depth plus problem framing, requirements, estimation, architecture, failure reasoning, trade-offs, and at least one architecture diagram. Passing the audit is a baseline; each article should still teach its domain-specific invariants, state ownership, consistency model, scaling bottlenecks, security boundaries, and operational behavior.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 The production build uses system fonts, so it does not depend on an external font download.

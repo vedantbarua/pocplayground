@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100B messages/day · 5M accepts/second · millions of destination domains
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Global Email Delivery Platform?
 
 An email delivery platform accepts messages from applications, turns templates and recipient data into standards-compliant email, delivers through destination mail servers, and reports what happened. It serves latency-sensitive password resets and receipts as well as newsletters sent to millions of recipients.
 
 The hard part is not opening an SMTP connection. Delivery depends on destination-specific throttling, sender identity, IP and domain reputation, bounce interpretation, recipient consent, retries that may last for days, and standards that evolved across decades. The system must maximize legitimate delivery without behaving like an abusive sender.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Accept mail through a REST API and authenticated SMTP submission
 - Support transactional, scheduled, and bulk campaigns
@@ -27,7 +29,7 @@ The hard part is not opening an SMTP connection. Delivery depends on destination
 - Expose message state, aggregate analytics, and webhook events
 - Support dedicated domains and IP pools for large senders
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Accept 100 billion messages per day with bursts above five million per second
 - Acknowledge durable API submissions in under 200 milliseconds at p99
@@ -38,7 +40,18 @@ The hard part is not opening an SMTP connection. Delivery depends on destination
 - Keep submission highly available without sacrificing durable acceptance
 - Protect message bodies, recipient data, credentials, and signing keys
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the global email delivery platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 At 100 billion messages per day, the average rate is about 1.16 million messages per second. Campaign launches and scheduled sends can produce far larger bursts.
 
@@ -80,7 +93,7 @@ A submission may create millions of recipient envelopes, but each envelope has a
 
 The public message ID is stable across retries. Every delivery attempt receives a distinct attempt ID so operational history remains auditable.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -104,6 +117,11 @@ flowchart TB
 ```
 
 The submission plane accepts and durably records intent. The delivery plane asynchronously expands recipients, applies policy, schedules attempts, and communicates with destination servers. Event consumers build queryable state without blocking delivery.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Submission and durable acceptance
 
@@ -342,7 +360,7 @@ New tenants receive conservative quotas and shared-pool isolation until identity
 
 Encrypt content and recipient data in transit and at rest. Restrict production access, tokenize addresses in analytics, and redact message bodies from routine logs. Attachments are malware-scanned in isolated workers before delivery.
 
-Administrative actions—quota changes, suppression overrides, domain verification, IP assignment, and content inspection—require audited, least-privilege workflows. High-risk overrides need dual approval.
+Administrative actions-quota changes, suppression overrides, domain verification, IP assignment, and content inspection-require audited, least-privilege workflows. High-risk overrides need dual approval.
 
 ## Reliability and degradation
 
@@ -378,7 +396,7 @@ Suggested objectives are 99.99% monthly submission availability, p99 durable acc
 
 Inbox placement is not directly observable from SMTP success. Treat sampled seed tests, provider dashboards, and aggregate engagement as diagnostic signals rather than guaranteed delivery truth.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Shared versus dedicated IPs
 
@@ -404,7 +422,7 @@ Fast retries can help transient failures but may worsen throttling and look abus
 4. Expand to multiple regions with fenced ownership, residency policy, and dedicated IP pools.
 5. Add automated reputation controls, progressive IP warm-up, sophisticated abuse detection, and controlled routing experiments.
 
-## Final design
+## Final Design Recap
 
 The platform separates durable submission from asynchronous delivery. It stores shared immutable content once, expands independent recipient envelopes, checks consent immediately before sending, and schedules work through tenant-, class-, domain-, and route-aware limits. Adaptive routing and reputation controls prevent one destination or sender from damaging the rest of the system.
 

@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 100 PB managed data · 1M tables
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Data Lakehouse?
 
 A data lakehouse stores structured and semi-structured data in object storage while providing table semantics normally associated with a warehouse: atomic commits, schema enforcement, snapshots, updates, deletes, and efficient SQL queries.
 
 Plain data lakes are inexpensive but become difficult to trust when files are partially written, schemas drift, and concurrent jobs overwrite each other. Warehouses provide strong management but can couple data to one execution engine. A lakehouse separates durable table storage from compute while retaining a transactional metadata layer.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create and evolve versioned analytical tables
 - Ingest batch files and streaming records
@@ -27,7 +29,7 @@ Plain data lakes are inexpensive but become difficult to trust when files are pa
 - Run multiple query and processing engines safely
 - Back up metadata and recover tables
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Manage 100 petabytes across one million tables
 - Scale reads and writes independently
@@ -40,7 +42,18 @@ Plain data lakes are inexpensive but become difficult to trust when files are pa
 
 The lakehouse optimizes analytical workloads. It is not a replacement for a low-latency transactional database.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the data lakehouse. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 petabytes of compressed data, one million tables, billions of object files, and hundreds of thousands of commits per hour.
 
@@ -75,7 +88,7 @@ table → current snapshot → manifest list → manifests → data and delete f
 
 Data files are immutable. Inserts create files; updates and deletes add replacement or delete files; compaction later rewrites them.
 
-## High-level architecture
+## High-Level Design
 
 The catalog coordinates table metadata while engines read and write immutable files in object storage.
 
@@ -96,13 +109,18 @@ The catalog authorizes operations, resolves names, tracks the current snapshot, 
 
 Compute engines are disposable and can scale independently for streaming, transformation, interactive SQL, and maintenance.
 
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
+
 ## File format
 
 Use a columnar file format that stores values by column with compression, encodings, row groups, and statistics.
 
 Columnar layout lets a query read only requested columns. Min/max statistics, null counts, and dictionaries allow row-group pruning.
 
-Choose file sizes large enough for efficient object reads and distributed scan tasks—often hundreds of megabytes—while avoiding files so large that parallelism and rewrite cost suffer.
+Choose file sizes large enough for efficient object reads and distributed scan tasks-often hundreds of megabytes-while avoiding files so large that parallelism and rewrite cost suffer.
 
 Store schema identifiers and table metadata in file footers. Readers map stable column IDs rather than physical positions or names.
 
@@ -142,7 +160,7 @@ sequenceDiagram
   alt No concurrent conflict
     C-->>W: Commit successful
   else Snapshot changed
-    C-->>W: Conflict; rebase and retry
+    C-->>W: Conflict - rebase and retry
   end
 ```
 
@@ -523,7 +541,7 @@ Track:
 
 Synthetic tables continuously exercise append, merge, schema evolution, partition evolution, time travel, compaction, deletion, and restore.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Object storage vs tightly coupled warehouse storage
 

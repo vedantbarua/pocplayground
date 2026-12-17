@@ -8,11 +8,13 @@ readTime: 16 min read
 scale: 100B documents · 100K queries/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Web Search Engine?
 
 A web search engine discovers documents, converts them into a searchable index, and returns relevant results for a query in a fraction of a second. It must balance relevance, freshness, coverage, latency, cost, and safety across a corpus too large for any one machine.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Search documents by words, phrases, fields, and filters
 - Rank the most useful results for a query
@@ -22,7 +24,7 @@ A web search engine discovers documents, converts them into a searchable index, 
 - Handle multiple languages and locales
 - Record quality signals without blocking search
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Serve 100,000 queries per second at peak
 - Return the first result page within 300 milliseconds at the 99th percentile
@@ -33,7 +35,18 @@ A web search engine discovers documents, converts them into a searchable index, 
 
 Web crawling and autocomplete are upstream and adjacent systems. This design starts with fetched documents and user queries but explains their integration points.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the web search engine. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 billion indexed documents, 100,000 peak queries per second, and an average processed document size of 20 KB after boilerplate removal.
 
@@ -75,7 +88,7 @@ The cursor contains or references the query plan, index generation, last score, 
 
 Queries have strict limits on length, operators, wildcards, time range, returned fields, and execution cost.
 
-## High-level architecture
+## High-Level Design
 
 The indexing pipeline transforms fetched documents into immutable index segments. The serving path rewrites a query, fans it out to index shards, merges candidates, reranks them, and assembles the response.
 
@@ -97,6 +110,11 @@ flowchart LR
 ```
 
 Immutable segments allow safe publication, caching, replication, and rollback. Recent updates live in smaller fresh segments that are merged into larger base segments later.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Document processing
 
@@ -168,7 +186,7 @@ Document partitioning is common because scoring stays local and each shard indep
 
 Use hundreds or thousands of logical shards, each replicated across machines and failure zones. Logical shards make movement and replica scaling independent of index construction.
 
-Route specialized verticals—news, images, local, products—to separate indexes and blend them later rather than forcing one schema and ranking model onto every document type.
+Route specialized verticals-news, images, local, products-to separate indexes and blend them later rather than forcing one schema and ranking model onto every document type.
 
 ## Building and publishing segments
 
@@ -412,7 +430,7 @@ Sandbox document parsing and snippet generation. Validate query syntax and bound
 
 Administrative removals, ranking overrides, and index publications require strong authorization and immutable audits.
 
-## Trade-offs
+## Design Trade-offs
 
 **Document vs. term partitioning:** document partitioning keeps scoring local but fans every query across shards. Term partitioning narrows routing but requires distributed joins.
 

@@ -8,7 +8,9 @@ readTime: 15 min read
 scale: 5M ad requests/second · 100ms decision budget
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an Ad Serving System?
 
 An ad serving system chooses the best eligible advertisement for a page, feed, video, or search result. It must make the decision in tens of milliseconds while respecting targeting, user privacy, campaign budgets, creative policy, and marketplace rules.
 
@@ -16,7 +18,7 @@ The difficult part is not simply ranking ads. The system must coordinate a fast 
 
 This design covers a first-party marketplace in which advertisers create campaigns and the platform selects ads. Real-time bidding with external exchanges can be added as another candidate source with an even stricter timeout.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Let advertisers create campaigns, creatives, targeting rules, bids, and budgets
 - Return the highest-value eligible ad for a placement
@@ -28,7 +30,7 @@ This design covers a first-party marketplace in which advertisers create campaig
 - Provide campaign reporting and billing data
 - Detect invalid traffic and support auditing
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Serve up to five million ad requests per second
 - Complete the ad decision within 100 milliseconds at the 99th percentile
@@ -40,7 +42,18 @@ This design covers a first-party marketplace in which advertisers create campaig
 
 The system optimizes long-term marketplace value, not only the highest immediate bid. Relevance, predicted outcomes, user experience, advertiser quality, and pacing all influence the decision.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the ad serving system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume two billion daily users, 100 eligible ad opportunities per user per day, and a three-times peak over the daily average.
 
@@ -54,7 +67,7 @@ Assume two billion daily users, 100 eligible ad opportunities per user per day, 
 
 The response payload is small. Candidate retrieval, model inference, and distributed constraint checks dominate serving cost.
 
-## API contract
+## API or System Interface
 
 The publisher requests an ad for a specific placement and supplies only permitted context.
 
@@ -92,7 +105,7 @@ The decision ID links the selected creative, candidate set, auction inputs, mode
 
 The client reports an impression only when the creative meets a defined visibility threshold. Returning an ad is not itself a billable impression.
 
-## High-level architecture
+## High-Level Design
 
 The control plane accepts campaign changes and builds immutable serving snapshots. The data plane makes decisions without querying advertiser-facing transactional tables.
 
@@ -121,6 +134,11 @@ flowchart LR
 Campaign updates are validated, compiled, and distributed as versioned snapshots. Serving nodes atomically switch to a complete snapshot, avoiding partially applied targeting or policy changes.
 
 Emergency campaign pauses use a small, rapidly distributed denylist instead of waiting for a full snapshot rebuild.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Campaign model
 
@@ -355,7 +373,7 @@ Slice metrics by region, placement, campaign type, consent mode, model version, 
 
 Retain a sampled decision trace containing candidate rejection reasons and score components. Full logging at millions of requests per second is expensive and may create privacy risk, so use controlled sampling plus complete financial event logs.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Latency vs auction depth
 

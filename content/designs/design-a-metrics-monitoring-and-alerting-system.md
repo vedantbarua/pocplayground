@@ -8,11 +8,13 @@ readTime: 14 min read
 scale: 10M samples/second · 100M active series
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Metrics Monitoring and Alerting System?
 
 A metrics platform collects numeric measurements from applications and infrastructure, stores them as time series, supports dashboards and ad hoc queries, and evaluates alert rules continuously. The hard parts are sustained write volume, label cardinality, efficient time-range scans, and trustworthy alerting during the same incidents that stress the monitoring system.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Ingest counter, gauge, histogram, and summary samples
 - Query series by metric name and labels over a time range
@@ -22,7 +24,7 @@ A metrics platform collects numeric measurements from applications and infrastru
 - Route, group, silence, and deduplicate notifications
 - Apply retention and downsampling policies
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Sustain 10 million samples per second
 - Make recent samples queryable within seconds
@@ -32,6 +34,17 @@ A metrics platform collects numeric measurements from applications and infrastru
 - Bound cost when users create high-cardinality labels
 
 Distributed tracing, full-text log search, and incident management are separate systems, though metrics may link to them.
+
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the metrics monitoring and alerting system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
 
 ## Data model and terminology
 
@@ -50,7 +63,7 @@ Each series contains timestamp-value samples. Changing one label value creates a
 
 Counters only increase except at reset. Gauges move in either direction. Histograms count observations into buckets, allowing the query layer to estimate latency or size percentiles across instances.
 
-## Capacity estimates
+## Back-of-the-Envelope Estimation
 
 At **10 million samples per second**, a compact 16-byte timestamp/value pair alone produces about 13.8 TB per day. Labels, indexes, replication, and write-ahead logs add substantial overhead, while compression and downsampling reduce long-term storage.
 
@@ -80,7 +93,7 @@ The gateway authenticates the tenant, checks batch size and timestamps, enforces
 
 Agents retry with exponential backoff and jitter. Every batch has an ID or deterministic sample identity so server-side retries can avoid uncontrolled duplication. Small duplicate windows are often acceptable because aggregations are more sensitive to missing data than repeated last-write-wins samples.
 
-## High-level architecture
+## High-Level Design
 
 The write and read paths scale independently. A durable stream absorbs bursts and decouples agents from storage. Query coordinators fan out to recent and historical stores and merge partial results.
 
@@ -100,6 +113,11 @@ flowchart LR
 ```
 
 Recent storage is optimized for continuous appends and low-latency access. Older immutable blocks live in object storage and are queried through stateless store gateways. This separates expensive durable capacity from fast local disks.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Agent collection and buffering
 
@@ -313,7 +331,7 @@ Encrypt transport and storage, scope agent credentials to one tenant, and audit 
 
 Retention and deletion policies must cover object-store blocks, caches, backups, and derived downsampled data. Removing only raw samples does not satisfy deletion if aggregates retain sensitive dimensions.
 
-## Trade-offs
+## Design Trade-offs
 
 **Push vs. pull collection:** pull centralizes target discovery and health checking. Push works better for short-lived jobs and restricted networks but requires stronger client buffering and identity controls.
 

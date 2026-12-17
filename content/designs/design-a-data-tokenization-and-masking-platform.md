@@ -8,7 +8,9 @@ readTime: 16 min read
 scale: 100T protected values · 100M transformations/second · thousands of data domains
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Data Tokenization and Masking Platform?
 
 Organizations copy sensitive data into databases, warehouses, logs, analytics tools, support systems, and test environments. Encrypting storage protects stolen disks, but applications that can decrypt a database often expose the original value to every downstream system.
 
@@ -16,7 +18,7 @@ Tokenization replaces a sensitive value with a surrogate. Masking reveals only t
 
 The hard parts are preserving useful joins without creating a universal tracking identifier, enforcing detokenization consistently, rotating keys, honoring regional residency, and migrating existing datasets without breaking applications.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Tokenize and detokenize supported sensitive field types
 - Generate random, deterministic, and format-preserving tokens
@@ -31,7 +33,7 @@ The hard parts are preserving useful joins without creating a universal tracking
 - Support deletion, retention, export, and legal-hold workflows
 - Produce tamper-evident audit evidence for sensitive access
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - At least 99.999% availability for transaction-path tokenization
 - Regional API latency below 20 milliseconds at p99
@@ -40,6 +42,17 @@ The hard parts are preserving useful joins without creating a universal tracking
 - Regional isolation for regulated data
 - Bounded exposure if one tenant, region, or token domain is compromised
 - Deterministic recovery and rollback for bulk migrations
+
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the data tokenization and masking platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
 
 ## Terminology and scope
 
@@ -79,7 +92,7 @@ The output resembles the original field's alphabet and length, useful for legacy
 
 Some workflows need only grouping or statistical analysis. A salted, keyed digest or purpose-built pseudonym can provide stable matching without a detokenization path. It remains sensitive when inputs come from a small enumerable domain.
 
-## Capacity estimation
+## Back-of-the-Envelope Estimation
 
 Assume:
 
@@ -93,7 +106,7 @@ Assume:
 
 Vault storage can reach tens of petabytes before replication. Online traffic is read-heavy for detokenization and bursty during imports. Data must be partitioned by residency and token domain, with hot mappings cached only under strict plaintext controls.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart LR
@@ -110,7 +123,12 @@ flowchart LR
 
 The gateway authenticates callers, validates schemas, and obtains a policy decision. Cryptographic workers run in isolated pools. Vault shards store mappings only for vault-backed modes. Key services perform or authorize cryptographic operations without exporting long-lived root keys.
 
-## Core data model
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
+
+## Defining the Core Entities
 
 ### Token domain
 
@@ -493,7 +511,7 @@ Continuous jobs compare:
 
 Repairs use normal versioned operations and produce audit evidence. Reconciliation never exports plaintext for convenience.
 
-## Important tradeoffs
+## Design Trade-offs
 
 ### Vault versus vaultless
 
@@ -527,7 +545,7 @@ Reversible tokens retain future utility but also retain breach and governance ri
 4. Add vaultless and format-preserving modes only for justified legacy workloads, plus token translation controls.
 5. Mature with continuous data discovery, policy simulation, automated leakage response, deletion verification, and cryptographic agility.
 
-## Final design
+## Final Design Recap
 
 The platform treats tokenization as a security boundary, not a string-replacement utility. Regional gateways authenticate workloads, validate declared data classes, and evaluate versioned purpose-aware policy. Isolated transformation workers use domain-separated keys to create random vault tokens, deterministic pseudonyms, or approved vaultless forms. Vault shards store only encrypted mappings, while dynamic masking returns the minimum representation required by each caller.
 

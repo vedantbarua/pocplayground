@@ -8,13 +8,15 @@ readTime: 16 min read
 scale: 1B devices · 100M concurrent connections · 10M messages/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is an IoT Device Management Platform?
 
 An IoT device management platform operates physical fleets throughout their lifecycle. It establishes device identity, connects constrained hardware securely, collects telemetry, maintains desired configuration, delivers commands, rolls out firmware, and retires compromised or obsolete devices.
 
 The difficult part is that devices are not reliable servers. They lose power, stay offline for months, run old software, connect through unstable networks, have limited CPU and storage, and may be physically accessible to attackers. The platform must make progress without assuming continuous connectivity or synchronized clocks.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Register manufactured devices and ownership claims
 - Provision unique cryptographic identities
@@ -29,7 +31,7 @@ The difficult part is that devices are not reliable servers. They lose power, st
 - Transfer device ownership safely
 - Decommission devices and erase retained data
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Manage one billion devices and 100 million concurrent connections
 - Process ten million messages per second globally
@@ -40,7 +42,18 @@ The difficult part is that devices are not reliable servers. They lose power, st
 - Keep compromised devices from attacking healthy fleet capacity
 - Respect regional data residency and retention policies
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the iot device management platform. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one billion registered devices, ten percent concurrently connected, and an average connected-device message every ten seconds.
 
@@ -98,7 +111,7 @@ stateDiagram-v2
 
 Every transition is versioned and audited. A retired device ID is tombstoned so delayed messages or factory resets cannot silently reactivate it.
 
-## High-level architecture
+## High-Level Design
 
 ```mermaid
 flowchart TB
@@ -122,6 +135,11 @@ flowchart TB
 ```
 
 The global control plane stores fleet intent and metadata. Regional data planes terminate connections and process messages so ordinary device traffic does not depend on a single global service.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Manufacturing and provisioning
 
@@ -150,7 +168,7 @@ Manufacturing manifests are signed and contain serial number, model, hardware re
 
 A device should not become attached to an account merely because someone knows a serial number.
 
-Claiming combines a short-lived physical proof—QR code, one-time code, local pairing, or possession challenge—with an authenticated user and an unclaimed registry record.
+Claiming combines a short-lived physical proof-QR code, one-time code, local pairing, or possession challenge-with an authenticated user and an unclaimed registry record.
 
 ```mermaid
 flowchart TD
@@ -491,7 +509,7 @@ Track:
 
 Useful SLOs include 99.99% regional connection acceptance, 99.9% of accepted critical telemetry durably routed within five seconds, and zero rollout advancement after a failed mandatory health gate.
 
-## Key trade-offs
+## Design Trade-offs
 
 | Decision | Benefit | Cost |
 | --- | --- | --- |
@@ -514,7 +532,7 @@ Useful SLOs include 99.99% regional connection acceptance, 99.9% of accepted cri
 
 Start with unique identity and secure update foundations. Retrofitting them after millions of devices leave the factory may require physical replacement.
 
-## Final design
+## Final Design Recap
 
 Provision every device with a unique hardware-backed identity and register it through signed manufacturing evidence. Terminate authenticated persistent connections at regional gateways, route messages through partitioned durable brokers, and preserve per-device order with epochs and sequences. Keep desired and reported configuration in versioned digital twins, while modeling commands as expiring idempotent workflows with explicit unknown outcomes. Build firmware through a trusted signing pipeline, distribute it through a CDN, and advance immutable fleet snapshots through health-gated waves with device-side verification and rollback-safe boot partitions.
 

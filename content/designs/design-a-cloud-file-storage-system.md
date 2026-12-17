@@ -8,11 +8,13 @@ readTime: 14 min read
 scale: 100M users · 10 PB uploaded/day
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Cloud File Storage System?
 
 A cloud file storage product lets users upload files, organize them into folders, synchronize changes across devices, recover older versions, and share content with other people. The system must treat metadata and file bytes differently: metadata needs transactions and low-latency queries, while large immutable blobs need cheap, durable storage.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Upload and download files of many sizes
 - Resume interrupted transfers
@@ -22,7 +24,7 @@ A cloud file storage product lets users upload files, organize them into folders
 - Share files or folders with explicit permissions
 - Delete files and recover them during a retention window
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Never lose an acknowledged file
 - Support files from a few bytes to multiple terabytes
@@ -33,7 +35,18 @@ A cloud file storage product lets users upload files, organize them into folders
 
 Collaborative document editing, full-text search, and office-file rendering are separate systems built on top of this storage foundation.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the cloud file storage system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume 100 million users, 10 million daily active users, and 10 PB of new file data per day before deduplication. A 10:1 download-to-upload ratio produces substantial CDN and object-store egress.
 
@@ -74,7 +87,7 @@ Each chunk request includes its index, byte range, checksum, and upload ID. Comp
 
 File IDs remain stable across renames and moves. A path is mutable presentation state and should never be the primary identifier for file content or sharing permissions.
 
-## High-level architecture
+## High-Level Design
 
 The control plane handles identity, metadata, permissions, upload sessions, and change history. The data plane transfers bytes directly between clients, edge locations, and blob storage.
 
@@ -95,6 +108,11 @@ flowchart LR
 ```
 
 Application servers do not proxy large file bodies. They authorize an operation and issue narrowly scoped, short-lived credentials so clients can transfer bytes through the data plane.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Chunking and resumable uploads
 
@@ -288,7 +306,7 @@ Track user-visible workflows rather than only individual services:
 
 Canary clients should continuously upload, modify, synchronize, share, download, and restore files across regions. A green object store does not prove that metadata and synchronization agree.
 
-## Trade-offs
+## Design Trade-offs
 
 **Whole files vs. chunks:** whole objects simplify storage but make retries, deduplication, and small edits expensive. Chunking adds manifests and garbage collection but is necessary for large resumable files.
 

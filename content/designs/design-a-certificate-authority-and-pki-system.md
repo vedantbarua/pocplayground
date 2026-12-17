@@ -8,7 +8,9 @@ readTime: 17 min read
 scale: 1B active certificates · 100K issuances/second
 ---
 
-## Problem and requirements
+## Understanding the Problem
+
+### What is a Certificate Authority and PKI System?
 
 A public key infrastructure binds identities to public keys through signed certificates. Browsers use certificates to authenticate websites, services use them for mutual TLS, and devices use them to prove hardware or workload identity.
 
@@ -16,7 +18,7 @@ The system's core product is trust. A leaked signing key or incorrectly issued c
 
 This design supports both a public web certificate authority and private organizational trust domains. Their validation policies differ, while the signing, lifecycle, audit, and revocation architecture share common foundations.
 
-### Functional requirements
+### Core Functional Requirements
 
 - Create and operate root and intermediate certificate authorities
 - Register accounts and authorize certificate requests
@@ -29,7 +31,7 @@ This design supports both a public web certificate authority and private organiz
 - Audit every privileged and issuance action
 - Recover from regional failure and key compromise
 
-### Non-functional requirements
+### Core Non-Functional Requirements
 
 - Manage one billion active certificates
 - Issue up to 100,000 certificates per second
@@ -42,7 +44,18 @@ This design supports both a public web certificate authority and private organiz
 
 Issuance should fail closed. Serving previously published certificates and status information can remain available during a control-plane outage.
 
-## Capacity estimates
+
+### Below the Line (Out of Scope)
+
+This design focuses on the core requirements above. Adjacent product features are included only when they materially affect architecture, scale, reliability, privacy, or safety.
+
+## The Set Up
+
+### Planning the Approach
+
+Start with the smallest end-to-end version of the certificate authority and pki system. Define the core state and interface, make one request path correct and durable, then use the deep dives to remove bottlenecks, contain failures, and extend the design across regions.
+
+## Back-of-the-Envelope Estimation
 
 Assume one billion active certificates, 90-day default lifetimes, and a much shorter lifetime for workload identities.
 
@@ -89,7 +102,7 @@ Name constraints and policy constraints limit what each intermediate may issue. 
 
 The root remains powered off or otherwise unavailable for routine issuance. Its ceremonies require multiple trusted participants.
 
-## High-level architecture
+## High-Level Design
 
 The enrollment path validates requests and writes durable issuance intent. A dedicated signing tier performs narrowly authorized cryptographic operations.
 
@@ -109,6 +122,11 @@ flowchart LR
 ```
 
 The signer accepts a canonical certificate template plus a policy authorization token. It cannot arbitrarily choose names, validity, or extensions.
+
+
+## Potential Deep Dives
+
+With the core design established, the remaining sections test the decisions that usually matter most in a system-design interview: data distribution, consistency, scaling limits, failure recovery, security, and operational trade-offs.
 
 ## Root key ceremony
 
@@ -532,7 +550,7 @@ Synthetic identities continuously exercise enrollment, validation, issuance, ren
 
 Never put private keys, challenge secrets, account credentials, or full authorization tokens in logs or metrics.
 
-## Key tradeoffs
+## Design Trade-offs
 
 ### Long-lived vs short-lived certificates
 
