@@ -6,6 +6,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { getAllDocs, getDoc } from "@/lib/design-docs";
 import MermaidDiagram from "./mermaid-diagram";
+import ReadingProgress from "./reading-progress";
 
 function headingId(children: ReactNode) {
   return String(children).toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-");
@@ -28,7 +29,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const doc = getDoc((await params).slug);
-  return doc ? { title: `${doc.title} | System Design Daily`, description: doc.summary } : {};
+  return doc ? { title: `${doc.title} | System Design Knowledge`, description: doc.summary } : {};
 }
 
 export default async function DesignPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -37,7 +38,7 @@ export default async function DesignPage({ params }: { params: Promise<{ slug: s
 
   return (
     <main className="design-page">
-      <nav className="docs-nav"><Link className="docs-logo" href="/"><span>SD</span> System Design Daily</Link><Link href="/#archive">All documents</Link></nav>
+      <nav className="docs-nav"><Link className="docs-logo" href="/"><span>SDK</span> System Design Knowledge</Link><div><Link href="/low-level-design">Java LLD</Link><Link href="/#archive">All documents</Link></div></nav>
       <article className="design-article">
         <header className="design-header">
           <div><span>#{String(doc.number).padStart(3, "0")}</span><span>{doc.category}</span></div>
@@ -48,7 +49,7 @@ export default async function DesignPage({ params }: { params: Promise<{ slug: s
           <aside><p>On this page</p>{doc.headings.map((heading) => <a href={`#${heading.id}`} key={heading.id}>{heading.label}</a>)}</aside>
           <div className="article-sections markdown-content"><ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{doc.content}</ReactMarkdown></div>
         </div>
-        <footer className="article-footer"><Link href="/">← Back to archive</Link><span>Published {doc.date}</span></footer>
+        <footer className="article-footer"><Link href="/">← Back to archive</Link><ReadingProgress slug={doc.slug} /><span>Published {doc.date}</span></footer>
       </article>
     </main>
   );

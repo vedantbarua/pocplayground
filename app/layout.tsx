@@ -3,8 +3,8 @@ import "./globals.css";
 import ThemeToggle from "./theme-toggle";
 
 export const metadata: Metadata = {
-  title: "System Design Daily",
-  description: "Practical system design documents published every day.",
+  title: "System Design Knowledge",
+  description: "Deep, practical system design knowledge for working engineers.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
