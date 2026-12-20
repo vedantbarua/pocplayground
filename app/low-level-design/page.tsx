@@ -16,6 +16,57 @@ const foundations = [
   ["Testability", "Separate policy from infrastructure so behavior can be verified without databases, clocks, or networks."],
 ] as const;
 
+const javaEssentials = [
+  {
+    number: "01",
+    title: "Types and object modeling",
+    description: "Use classes for identity and lifecycle, records for immutable values, enums for closed state sets, and sealed types for controlled hierarchies.",
+    topics: ["Classes and records", "Enums and sealed types", "Equality and hashing", "Composition over inheritance"],
+  },
+  {
+    number: "02",
+    title: "Collections and generics",
+    description: "Choose a collection from its access pattern and complexity, then use generics to preserve type safety without leaking implementation details.",
+    topics: ["List, Set, Map, Queue", "Big-O operations", "Generic bounds", "Immutable views"],
+  },
+  {
+    number: "03",
+    title: "Contracts and errors",
+    description: "Make valid inputs, results, absence, and failure behavior visible through method signatures instead of comments and magic values.",
+    topics: ["Interfaces", "Optional", "Checked vs unchecked", "Domain exceptions"],
+  },
+  {
+    number: "04",
+    title: "Immutability and state",
+    description: "Separate stable values from mutable entities, protect invariants at mutation boundaries, and never expose internal mutable collections.",
+    topics: ["Final fields", "Defensive copies", "Value objects", "State transitions"],
+  },
+  {
+    number: "05",
+    title: "Concurrency essentials",
+    description: "Identify the invariant first, then choose the smallest synchronization boundary that makes the complete operation atomic.",
+    topics: ["synchronized and locks", "Atomic types", "ConcurrentHashMap", "Executors and futures"],
+  },
+  {
+    number: "06",
+    title: "Time, resources, and I/O",
+    description: "Treat clocks, files, network clients, and executors as explicit dependencies with ownership, timeout, and cleanup rules.",
+    topics: ["Clock and Duration", "AutoCloseable", "Try-with-resources", "Timeouts"],
+  },
+  {
+    number: "07",
+    title: "JVM and memory model",
+    description: "Understand stack and heap allocation, garbage collection, safe publication, visibility, and why data races remain incorrect even when they seem to work.",
+    topics: ["Heap and stack", "Java Memory Model", "volatile", "Happens-before"],
+  },
+  {
+    number: "08",
+    title: "Testing design",
+    description: "Keep policy independent from infrastructure so unit, concurrency, integration, and property tests can verify behavior deterministically.",
+    topics: ["JUnit 5", "Test doubles", "Fake clocks", "Concurrent tests"],
+  },
+] as const;
+
 export default function LowLevelDesignPage() {
   const designs = getAllLldDocs();
   return (
@@ -27,8 +78,13 @@ export default function LowLevelDesignPage() {
 
       <header className="lld-hero">
         <div><p className="docs-eyebrow">Java engineering guide</p><h1>Low-level design<br />that survives <em>change.</em></h1></div>
-        <div><p>Learn how to translate ambiguous requirements into maintainable Java objects, contracts, state transitions, and tests.</p><nav aria-label="Page sections"><a href="#designs">Designs</a><a href="#process">Process</a><a href="#foundations">Foundations</a></nav></div>
+        <div><p>Learn how to translate ambiguous requirements into maintainable Java objects, contracts, state transitions, and tests.</p><nav aria-label="Page sections"><a href="#java-essentials">Java essentials</a><a href="#designs">Designs</a><a href="#process">Process</a><a href="#foundations">Foundations</a></nav></div>
       </header>
+
+      <section className="lld-essentials" id="java-essentials">
+        <header><div><p className="docs-eyebrow">Start here</p><h2>Java essentials for low-level design.</h2></div><p>The language and runtime concepts you need before working through the complete designs.</p></header>
+        <div>{javaEssentials.map((essential) => <article key={essential.number}><span>{essential.number}</span><h3>{essential.title}</h3><p>{essential.description}</p><ul>{essential.topics.map((topic) => <li key={topic}>{topic}</li>)}</ul></article>)}</div>
+      </section>
 
       <section className="lld-library" id="designs">
         <header><div><p className="docs-eyebrow">Five intensive designs</p><h2>Implement the hard parts.</h2></div><p>Complete Java implementations with concurrency, complexity, failure handling, and tests.</p></header>
